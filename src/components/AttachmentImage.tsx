@@ -1,5 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { peekImageUrl, resolveImageUrls } from '../features/content-approval/contentService';
+
+/** Maps image sources (inline images or stored paths) to URLs the browser can display. */
+function useDisplayUrls(sources: string[]): string[] {
+  const key = sources.join('\n');
+  const [urls, setUrls] = useState(() => sources.map(peekImageUrl));
+
+  useEffect(() => {
+    let active = true;
+    setUrls(sources.map(peekImageUrl));
+    resolveImageUrls(sources)
+      .then((resolved) => {
+        if (active) setUrls(resolved);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+    // `key` stands for the sources list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  return urls;
+}
 
 interface AttachmentImageProps {
   src: string;
@@ -19,9 +43,9 @@ export default function AttachmentImage({
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const sources = images?.length ? images : [src];
+  const sources = useDisplayUrls(images?.length ? images : [src]);
   const currentIndex = Math.min(activeIndex, sources.length - 1);
-  const currentSource = sources[currentIndex] || src;
+  const currentSource = sources[currentIndex] || undefined;
 
   useEffect(() => {
     setActiveIndex(0);

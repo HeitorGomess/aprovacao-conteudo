@@ -1,6 +1,7 @@
 import type { Content, ContentStatus } from '../features/content-approval/types';
 import { getContentImages } from '../features/content-approval/types';
 import { getChannelLabel, getContentTypeLabel } from '../features/content-approval/contentLabels';
+import { safeExternalUrl } from '../features/content-approval/safeUrl';
 import AttachmentImage from './AttachmentImage';
 
 interface ReviewCardProps {
@@ -17,6 +18,7 @@ const statusLabels: Record<ContentStatus, string> = {
 
 export default function ReviewCard({ content, onReview }: ReviewCardProps) {
   const images = getContentImages(content);
+  const link = safeExternalUrl(content.link);
   const recentComments = [...(content.reviewComments || [])].reverse().slice(0, 2);
   const isInteractive = content.status === 'revisao' && Boolean(onReview);
 
@@ -58,8 +60,8 @@ export default function ReviewCard({ content, onReview }: ReviewCardProps) {
         <p className="review-caption">{content.caption || 'Sem legenda'}</p>
         <div className="card-footer">
           <span className={`status-pill status-${content.status}`}>{statusLabels[content.status]}</span>
-          {content.link && (
-            <a href={content.link} onClick={(event) => event.stopPropagation()} target="_blank" rel="noopener noreferrer">
+          {link && (
+            <a href={link} onClick={(event) => event.stopPropagation()} target="_blank" rel="noopener noreferrer">
               Abrir material ↗
             </a>
           )}

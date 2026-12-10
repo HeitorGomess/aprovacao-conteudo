@@ -39,6 +39,20 @@ O painel do revisor mostra publicações em revisão, aprovadas e devolvidas par
 
 Administradores podem abrir uma publicação e usar **Resetar observações** para apagar todos os pareceres dos revisores daquele conteúdo. O status, o histórico e as observações de produção são preservados. A função protegida do banco exige que um administrador esteja autenticado; execute novamente o `SUPABASE_SETUP.sql` no SQL Editor para habilitá-la.
 
+### Imagens e segurança
+
+As imagens dos conteúdos ficam no bucket **privado** `post-images`, e a tabela `posts` guarda só o caminho de cada arquivo. Assim, carregar o mês não baixa mais as imagens dentro do JSON. O painel mostra as imagens por links assinados que expiram em uma hora, e só membros da empresa conseguem gerá-los. Revisores só veem imagens de conteúdos em revisão, em ajustes ou aprovados. Conteúdos antigos, com imagens dentro do JSON, continuam funcionando e são movidos para o bucket em segundo plano quando um administrador ou programador abre o mês.
+
+Para ativar, execute [`SUPABASE_SECURITY_UPDATE.sql`](./SUPABASE_SECURITY_UPDATE.sql) no SQL Editor. O mesmo conteúdo já faz parte do `SUPABASE_SETUP.sql`. Esse SQL também:
+
+- impede a listagem pública dos buckets de fotos (as fotos continuam abrindo pelo link);
+- impede que pareceres de revisão sejam gravados fora das funções de revisão;
+- tira dos visitantes sem login qualquer acesso às tabelas e funções do app.
+
+Enquanto o SQL não for executado, o painel continua salvando as imagens dentro do conteúdo, como antes.
+
+No navegador, o `index.html` define uma Content Security Policy que só permite scripts do próprio site e conexões com o Supabase do projeto. O app se recusa a abrir dentro de um iframe, e links de conteúdo só são exibidos se forem `http` ou `https`.
+
 ## Desenvolvimento local
 
 ```sh

@@ -18,6 +18,7 @@ import {
   ensurePersonalWorkspace,
   fetchContents,
   listUserWorkspaces,
+  migrateLegacyImages,
   renameWorkspace,
   saveContent,
   saveContents,
@@ -38,6 +39,7 @@ import { createMockContents } from './features/content-approval/mockData';
 import { importContentCsv } from './features/content-approval/csvImport';
 import { getChannelLabel } from './features/content-approval/contentLabels';
 import { getWorkspaceDisplayName } from './features/content-approval/workspaceLabels';
+import { safeExternalUrl } from './features/content-approval/safeUrl';
 import type { Content, ContentFormData, ContentStatus, ReviewComment } from './features/content-approval/types';
 
 type ViewMode = 'cards' | 'calendar' | 'table';
@@ -406,6 +408,9 @@ function App() {
       .then((loadedContents) => {
         if (!active) return;
         setContents(loadedContents);
+        if (activeWorkspace.role !== 'revisor') {
+          void migrateLegacyImages(activeWorkspace.id, loadedContents, () => active);
+        }
         unsubscribe = subscribeToContents(
           activeWorkspace.id,
           month,
@@ -525,14 +530,15 @@ function App() {
           history: [{ status: data.status, at: now }],
         };
 
+    let savedContent = content;
     if (!demoMode) {
       if (!activeWorkspace) throw new Error('Selecione uma empresa antes de salvar o conteúdo.');
-      await saveContent(activeWorkspace.id, content);
+      savedContent = await saveContent(activeWorkspace.id, content, editing ?? undefined);
     }
     setContents((current) => {
-      const index = current.findIndex((item) => item.id === content.id);
-      if (index < 0) return [...current, content];
-      return current.map((item) => item.id === content.id ? content : item);
+      const index = current.findIndex((item) => item.id === savedContent.id);
+      if (index < 0) return [...current, savedContent];
+      return current.map((item) => item.id === savedContent.id ? savedContent : item);
     });
     const [year, selectedMonth] = data.date.split('-').map(Number);
     setMonth(new Date(year, selectedMonth - 1, 1));
@@ -544,7 +550,7 @@ function App() {
   async function handleDelete(content: Content) {
     if (!demoMode) {
       if (!activeWorkspace) throw new Error('Selecione uma empresa antes de excluir o conteúdo.');
-      await deleteContent(activeWorkspace.id, content.id);
+      await deleteContent(activeWorkspace.id, content);
     }
     setContents((current) => current.filter((item) => item.id !== content.id));
     setFormOpen(false);
@@ -1214,7 +1220,7 @@ function App() {
                   <td>{getChannelLabel(content.channel)}</td>
                   <td>{content.format}</td>
                   <td><span className={`status-pill status-${content.status}`}>{statusLabels[content.status]}</span></td>
-                  <td>{content.link ? <a href={content.link} onClick={(event) => event.stopPropagation()} target="_blank" rel="noopener noreferrer">Abrir ↗</a> : '—'}</td>
+                  <td>{safeExternalUrl(content.link) ? <a href={safeExternalUrl(content.link)} onClick={(event) => event.stopPropagation()} target="_blank" rel="noopener noreferrer">Abrir ↗</a> : '—'}</td>
                   {isReviewer && (
                     <td>
                       {content.status === 'revisao' ? (

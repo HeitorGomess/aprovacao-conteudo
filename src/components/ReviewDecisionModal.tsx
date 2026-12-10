@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { getContentImages, type Content, type ContentStatus } from '../features/content-approval/types';
 import { getChannelLabel } from '../features/content-approval/contentLabels';
+import { safeExternalUrl } from '../features/content-approval/safeUrl';
 import AttachmentImage from './AttachmentImage';
 
 type ReviewDecision = Extract<ContentStatus, 'aprovado' | 'ajustes'>;
@@ -21,6 +22,7 @@ function getErrorMessage(reason: unknown): string {
 
 export default function ReviewDecisionModal({ content, onClose, onSubmit }: ReviewDecisionModalProps) {
   const images = getContentImages(content);
+  const link = safeExternalUrl(content.link);
   const [comment, setComment] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -83,8 +85,8 @@ export default function ReviewDecisionModal({ content, onClose, onSubmit }: Revi
                   <p>{content.note}</p>
                 </div>
               )}
-              {content.link && (
-                <a className="button review-detail-link" href={content.link} target="_blank" rel="noopener noreferrer">
+              {link && (
+                <a className="button review-detail-link" href={link} target="_blank" rel="noopener noreferrer">
                   Abrir link da publicação ↗
                 </a>
               )}

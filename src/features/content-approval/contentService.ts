@@ -1,5 +1,5 @@
 import { createClient, type RealtimeChannel, type User } from '@supabase/supabase-js';
-import type { Content, ContentStatus } from './types';
+import { getContentImages, type Content, type ContentStatus } from './types';
 import { optimizeAvatarImage } from './optimizeAvatarImage';
 
 export type EditorRole = 'programador' | 'revisor';
@@ -79,10 +79,179 @@ export async function fetchContents(workspaceId: string, month: Date): Promise<C
     .order('id');
 
   if (error) throw error;
-  return ((data ?? []) as ContentMonthRow[]).map((row) => ({
+  const contents = ((data ?? []) as ContentMonthRow[]).map((row) => ({
     ...row.data,
     id: row.id,
   }));
+  // Sign every stored image of the month in one request, so the cards don't each ask for their own link.
+  await resolveImageUrls(contents.flatMap((content) => getContentImages(content))).catch(() => undefined);
+  return contents;
+}
+
+// ---------------------------------------------------------------------------
+// Content images
+//
+// Images live in the private "post-images" bucket, under "<workspace id>/<random>.<ext>".
+// The posts table only keeps those paths, so loading a month no longer downloads every
+// image inside the JSON. Images are shown through short-lived signed links, and the
+// bucket's policies only let members of the workspace read them.
+// Older contents still carry inline "data:" images: they keep working and are moved
+// to the bucket in the background by migrateLegacyImages.
+// ---------------------------------------------------------------------------
+
+const POST_IMAGES_BUCKET = 'post-images';
+const SIGNED_URL_TTL_SECONDS = 60 * 60;
+const SIGNED_URL_RENEW_MARGIN_MS = 5 * 60 * 1000;
+const STORED_IMAGE_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Za-z0-9-]+\.(jpg|png|webp|gif)$/;
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
+const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
+// Turns false when the bucket does not exist yet (SQL not run), so saving keeps the old inline behaviour.
+let postImagesBucketAvailable = true;
+
+export function isStoredImagePath(value: string): boolean {
+  return STORED_IMAGE_PATH.test(value);
+}
+
+function isInlineImage(value: string): boolean {
+  return value.startsWith('data:image/');
+}
+
+/** Returns a displayable URL right away when possible: inline images, or stored images already signed. */
+export function peekImageUrl(source: string): string {
+  if (isInlineImage(source)) return source;
+  if (!isStoredImagePath(source)) return '';
+  const cached = signedUrlCache.get(source);
+  return cached && cached.expiresAt - Date.now() > SIGNED_URL_RENEW_MARGIN_MS ? cached.url : '';
+}
+
+/** Resolves image sources to displayable URLs, signing the stored ones that are not cached yet in one request. */
+export async function resolveImageUrls(sources: string[]): Promise<string[]> {
+  const missing = [...new Set(sources.filter((source) => isStoredImagePath(source) && !peekImageUrl(source)))];
+  if (missing.length > 0) {
+    const { data, error } = await supabase.storage
+      .from(POST_IMAGES_BUCKET)
+      .createSignedUrls(missing, SIGNED_URL_TTL_SECONDS);
+    if (error) throw error;
+    const expiresAt = Date.now() + SIGNED_URL_TTL_SECONDS * 1000;
+    for (const item of data ?? []) {
+      if (item.path && item.signedUrl && !item.error) {
+        signedUrlCache.set(item.path, { url: item.signedUrl, expiresAt });
+      }
+    }
+  }
+  return sources.map(peekImageUrl);
+}
+
+function dataUrlToBlob(dataUrl: string): Blob {
+  const match = /^data:([^;,]+)(;base64)?,([\s\S]*)$/.exec(dataUrl);
+  if (!match) throw new Error('Imagem inválida.');
+  const [, type, isBase64, payload] = match;
+  const binary = isBase64 ? atob(payload) : decodeURIComponent(payload);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type });
+}
+
+/** Bucket not created yet, or its policies not installed: keep saving images inline, as before. */
+function isStorageUnavailableError(reason: unknown): boolean {
+  const message = reason instanceof Error ? reason.message : String((reason as { message?: string })?.message ?? '');
+  return /bucket not found|row-level security/i.test(message);
+}
+
+async function removeStoredImages(paths: string[]): Promise<void> {
+  const stored = paths.filter(isStoredImagePath);
+  if (stored.length === 0) return;
+  await supabase.storage.from(POST_IMAGES_BUCKET).remove(stored);
+  stored.forEach((path) => signedUrlCache.delete(path));
+}
+
+/** Uploads the inline images of a content to the bucket and returns the content pointing at the stored paths. */
+async function uploadInlineImages(
+  workspaceId: string,
+  content: Content,
+): Promise<{ content: Content; uploaded: string[] }> {
+  const images = getContentImages(content);
+  if (!postImagesBucketAvailable || !images.some(isInlineImage)) return { content, uploaded: [] };
+
+  const uploaded: string[] = [];
+  const persisted: string[] = [];
+  try {
+    for (const image of images) {
+      if (!isInlineImage(image)) {
+        persisted.push(image);
+        continue;
+      }
+      const blob = dataUrlToBlob(image);
+      const extension = IMAGE_EXTENSIONS[blob.type];
+      if (!extension) {
+        persisted.push(image);
+        continue;
+      }
+      const path = `${workspaceId}/${crypto.randomUUID()}.${extension}`;
+      const { error } = await supabase.storage.from(POST_IMAGES_BUCKET).upload(path, blob, {
+        cacheControl: '31536000',
+        contentType: blob.type,
+        upsert: false,
+      });
+      if (error) throw error;
+      uploaded.push(path);
+      persisted.push(path);
+    }
+  } catch (reason) {
+    await removeStoredImages(uploaded).catch(() => undefined);
+    if (isStorageUnavailableError(reason)) {
+      console.warn('Imagens salvas no próprio conteúdo: o bucket post-images não está disponível.', reason);
+      postImagesBucketAvailable = false;
+      return { content, uploaded: [] };
+    }
+    throw new Error(`Não foi possível enviar as imagens: ${reason instanceof Error ? reason.message : 'erro desconhecido'}`);
+  }
+
+  return {
+    content: { ...content, coverData: persisted[0] || '', additionalImages: persisted.slice(1) },
+    uploaded,
+  };
+}
+
+/**
+ * Moves the inline images of already loaded contents to the bucket, one content at a time.
+ * The update only applies if the content was not changed meanwhile (same updatedAt),
+ * so it never overwrites someone else's edit.
+ */
+export async function migrateLegacyImages(
+  workspaceId: string,
+  contents: Content[],
+  isActive: () => boolean,
+): Promise<void> {
+  for (const content of contents) {
+    if (!isActive() || !postImagesBucketAvailable) return;
+    if (!getContentImages(content).some(isInlineImage)) continue;
+
+    let uploaded: string[] = [];
+    try {
+      const result = await uploadInlineImages(workspaceId, content);
+      uploaded = result.uploaded;
+      if (uploaded.length === 0) continue;
+      const { id, ...data } = result.content;
+      const { data: rows, error } = await supabase
+        .from('posts')
+        .update({ data })
+        .eq('id', id)
+        .eq('workspace_id', workspaceId)
+        .eq('data->>updatedAt', content.updatedAt)
+        .select('id');
+      if (error || !rows || rows.length === 0) await removeStoredImages(uploaded);
+    } catch {
+      await removeStoredImages(uploaded).catch(() => undefined);
+      return;
+    }
+  }
 }
 
 export async function listUserWorkspaces(): Promise<WorkspaceSummary[]> {
@@ -395,10 +564,25 @@ export async function setPanelAccountRole(userId: string, role: EditorRole | 'se
   if (error) throw error;
 }
 
-export async function saveContent(workspaceId: string, content: Content): Promise<void> {
-  const { id, ...data } = content;
+export async function saveContent(
+  workspaceId: string,
+  content: Content,
+  previous?: Content,
+): Promise<Content> {
+  const { content: persisted, uploaded } = await uploadInlineImages(workspaceId, content);
+  const { id, ...data } = persisted;
   const { error } = await supabase.from('posts').upsert({ id, workspace_id: workspaceId, data });
-  if (error) throw error;
+  if (error) {
+    await removeStoredImages(uploaded).catch(() => undefined);
+    throw error;
+  }
+
+  if (previous) {
+    const kept = new Set(getContentImages(persisted));
+    const removed = getContentImages(previous).filter((image) => !kept.has(image));
+    await removeStoredImages(removed).catch(() => undefined);
+  }
+  return persisted;
 }
 
 export async function saveContents(workspaceId: string, contents: Content[]): Promise<void> {
@@ -431,9 +615,10 @@ export async function resetReviewComments(workspaceId: string, postId: string): 
   if (error) throw error;
 }
 
-export async function deleteContent(workspaceId: string, id: string): Promise<void> {
-  const { error } = await supabase.from('posts').delete().eq('workspace_id', workspaceId).eq('id', id);
+export async function deleteContent(workspaceId: string, content: Content): Promise<void> {
+  const { error } = await supabase.from('posts').delete().eq('workspace_id', workspaceId).eq('id', content.id);
   if (error) throw error;
+  await removeStoredImages(getContentImages(content)).catch(() => undefined);
 }
 
 export function subscribeToContents(

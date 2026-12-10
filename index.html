@@ -3,6 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://rinsachmljzzzvcgqowi.supabase.co; connect-src 'self' https://rinsachmljzzzvcgqowi.supabase.co wss://rinsachmljzzzvcgqowi.supabase.co; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests"
+    />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="theme-color" content="" />
     <link rel="icon" type="image/png" sizes="192x192" href="%BASE_URL%favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -10,30 +15,9 @@
     <link
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
-      media="print"
-      onload="this.media='all'"
     />
-    <noscript>
-      <link
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
-        rel="stylesheet"
-      />
-    </noscript>
     <title>Space Social — Do planejamento à publicação</title>
-    <script>
-      (() => {
-        const root = document.documentElement;
-        try {
-          const preference = localStorage.getItem('your-space:theme');
-          if (preference === 'dark' || preference === 'light') root.dataset.theme = preference;
-          else if (preference === 'system') root.removeAttribute('data-theme');
-          else root.dataset.theme = 'light';
-        } catch (error) {
-          console.error('Não foi possível ler a preferência de tema salva.', error);
-          root.dataset.theme = 'light';
-        }
-      })();
-    </script>
+    <script src="%BASE_URL%theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

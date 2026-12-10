@@ -1,6 +1,7 @@
 import type { Content, ContentStatus } from '../features/content-approval/types';
 import { getContentImages } from '../features/content-approval/types';
 import { getChannelLabel, getContentTypeLabel } from '../features/content-approval/contentLabels';
+import { safeExternalUrl } from '../features/content-approval/safeUrl';
 import AttachmentImage from './AttachmentImage';
 
 interface ContentCardProps {
@@ -17,6 +18,7 @@ const statusLabels: Record<ContentStatus, string> = {
 
 export default function ContentCard({ content, onEdit }: ContentCardProps) {
   const images = getContentImages(content);
+  const link = safeExternalUrl(content.link);
   return (
     <article className="content-card" onClick={() => onEdit(content)}>
       <div className="cover">
@@ -39,8 +41,8 @@ export default function ContentCard({ content, onEdit }: ContentCardProps) {
         <p className="caption-preview">{content.caption || 'Sem legenda'}</p>
         <div className="card-footer">
           <span className={`status-pill status-${content.status}`}>{statusLabels[content.status]}</span>
-          {content.link && (
-            <a href={content.link} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()}>
+          {link && (
+            <a href={link} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()}>
               Abrir link ↗
             </a>
           )}
