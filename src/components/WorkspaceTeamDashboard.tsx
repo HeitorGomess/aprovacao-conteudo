@@ -274,7 +274,6 @@ export default function WorkspaceTeamDashboard({
   }
 
   async function archiveCurrentWorkspace() {
-    if (!window.confirm(`Arquivar "${workspaceName}"? Os conteúdos e a equipe serão preservados e será possível restaurar a empresa depois.`)) return;
     setSavingWorkspace(true);
     setError('');
     setNotice('');

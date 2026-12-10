@@ -66,8 +66,6 @@ export default function ReviewDecisionModal({ content, onClose, onSubmit, onUndo
       commentRef.current?.focus();
       return;
     }
-    if (status === 'reprovado' && !window.confirm('Reprovar esta publicação? Ela sai da fila de revisão até ser reenviada.')) return;
-
     setPending(true);
     setError('');
     try {
@@ -79,7 +77,7 @@ export default function ReviewDecisionModal({ content, onClose, onSubmit, onUndo
   }
 
   async function undo() {
-    if (!decided || !window.confirm(`${UNDO_LABELS[decided]}? A publicação volta para "Em revisão" e a decisão fica registrada no histórico.`)) return;
+    if (!decided) return;
     setPending(true);
     setError('');
     try {

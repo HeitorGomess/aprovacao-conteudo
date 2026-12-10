@@ -200,7 +200,7 @@ export default function ContentForm({
   }
 
   async function handleDelete() {
-    if (!initial || !onDelete || !window.confirm('Excluir este conteúdo?')) return;
+    if (!initial || !onDelete) return;
     setPending(true);
     setError('');
     try {
@@ -212,9 +212,7 @@ export default function ContentForm({
   }
 
   async function handleResetReviewComments() {
-    if (!initial || !onResetReviewComments || !window.confirm(
-      'Resetar todas as observações dos revisores desta publicação? O status, o histórico e as observações de produção serão mantidos.',
-    )) return;
+    if (!initial || !onResetReviewComments) return;
 
     setPending(true);
     setError('');
