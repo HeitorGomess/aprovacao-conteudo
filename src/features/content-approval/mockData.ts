@@ -1,4 +1,4 @@
-import type { Content, ContentStatus } from './types';
+import type { Content, ContentStatus, FunnelStage } from './types';
 
 function dateOffset(days: number): string {
   const date = new Date();
@@ -18,6 +18,7 @@ function createContent(
   status: ContentStatus,
   caption: string,
   note: string,
+  funnelStage?: FunnelStage,
 ): Content {
   const updatedAt = new Date().toISOString();
   return {
@@ -30,6 +31,7 @@ function createContent(
     caption,
     note,
     status,
+    funnelStage,
     coverData: '',
     history: [{ status, at: updatedAt }],
     updatedAt,
@@ -47,6 +49,7 @@ export function createMockContents(): Content[] {
       'aprovado',
       'Uma rotina simples ajuda a acompanhar entradas, saídas e compromissos da empresa.',
       'Revisar a última lâmina antes de publicar.',
+      'topo',
     ),
     createContent(
       'demo-2',
@@ -57,6 +60,7 @@ export function createMockContents(): Content[] {
       'aprovado',
       'Conferir os números com frequência facilita decisões e evita surpresas no fim do mês.',
       '',
+      'meio',
     ),
     createContent(
       'demo-3',
@@ -67,6 +71,7 @@ export function createMockContents(): Content[] {
       'revisao',
       'Planejamento também é organização: cada empresa tem uma realidade e precisa de orientação adequada.',
       'Aguardar validação do time contábil.',
+      'topo',
     ),
     createContent(
       'demo-4',
@@ -77,6 +82,7 @@ export function createMockContents(): Content[] {
       'ajustes',
       'Separar documentos ao longo do mês deixa a rotina mais leve para todo mundo.',
       'Adicionar exemplo de organização por categoria.',
+      'meio',
     ),
     createContent(
       'demo-5',
@@ -97,6 +103,7 @@ export function createMockContents(): Content[] {
       'revisao',
       'Um guia introdutório para entender o acompanhamento do fluxo de caixa no dia a dia.',
       'Conferir título e descrição para busca.',
+      'fundo',
     ),
     createContent(
       'demo-7',
@@ -114,7 +121,7 @@ export function createMockContents(): Content[] {
       11,
       'YouTube',
       'Vídeo',
-      'revisao',
+      'reprovado',
       'Apresentar a equipe e explicar como funciona o primeiro atendimento.',
       'Definir data de gravação.',
     ),

@@ -455,7 +455,7 @@ create policy posts_select_workspace_members
           member.role in ('administrador', 'programador')
           or (
             member.role = 'revisor'
-            and posts.data ->> 'status' in ('revisao', 'ajustes', 'aprovado')
+            and posts.data ->> 'status' in ('revisao', 'ajustes', 'aprovado', 'reprovado')
           )
         )
     )
@@ -1306,11 +1306,14 @@ begin
   from auth.users as users
   where users.id = (select auth.uid());
 
-  if p_status is null or p_status not in ('aprovado', 'ajustes') then
+  if p_status is null or p_status not in ('aprovado', 'ajustes', 'reprovado') then
     raise exception 'Decisão de revisão inválida.';
   end if;
   if p_status = 'ajustes' and pg_catalog.length(pg_catalog.btrim(coalesce(p_comment, ''))) = 0 then
     raise exception 'Escreva um comentário para registrar os ajustes necessários.';
+  end if;
+  if p_status = 'reprovado' and pg_catalog.length(pg_catalog.btrim(coalesce(p_comment, ''))) = 0 then
+    raise exception 'Escreva um comentário explicando a reprovação.';
   end if;
 
   select data into post_data
@@ -1565,7 +1568,7 @@ as $$
           and members.user_id = (select auth.uid())
           and members.role = 'revisor'
         where posts.workspace_id::text = p_workspace_id
-          and posts.data ->> 'status' in ('revisao', 'ajustes', 'aprovado')
+          and posts.data ->> 'status' in ('revisao', 'ajustes', 'aprovado', 'reprovado')
           and (
             posts.data ->> 'coverData' = p_path
             or (
@@ -1689,5 +1692,100 @@ revoke execute on function public.protect_post_review_comments() from authentica
 
 grant execute on function public.can_edit_post_images(text) to authenticated;
 grant execute on function public.can_read_post_image(text, text) to authenticated;
+
+notify pgrst, 'reload schema';
+
+-- ===== Desfazer decisões de revisão =====
+-- 4) Desfazer aprovação, devolução ou reprovação: volta para "Em revisão".
+--    Os pareceres escritos são mantidos; o histórico registra quem desfez.
+create or replace function public.undo_review_decision(p_workspace_id uuid, p_post_id text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  post_data jsonb;
+  previous_status text;
+  actor_name text;
+  actor_email text;
+  undone_at text := pg_catalog.to_char(
+    pg_catalog.clock_timestamp() at time zone 'UTC',
+    'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'
+  );
+begin
+  if not exists (
+    select 1 from public.workspaces as target_workspace
+    where target_workspace.id = p_workspace_id
+      and target_workspace.archived_at is null
+  ) then
+    raise exception 'Empresa não encontrada ou arquivada.';
+  end if;
+
+  if (select auth.uid()) is null or (
+    not exists (
+      select 1 from public.workspace_members
+      where workspace_id = p_workspace_id
+        and user_id = (select auth.uid())
+        and role in ('administrador', 'revisor')
+    )
+    and not exists (
+      select 1 from public.panel_admins
+      where user_id = (select auth.uid())
+    )
+  ) then
+    raise exception 'Somente revisores e administradores desta empresa podem desfazer pareceres.';
+  end if;
+
+  select
+    coalesce(
+      nullif(pg_catalog.btrim(users.raw_user_meta_data ->> 'full_name'), ''),
+      nullif(pg_catalog.btrim(users.email), ''),
+      'Usuário'
+    ),
+    coalesce(nullif(pg_catalog.btrim(users.email), ''), '')
+  into actor_name, actor_email
+  from auth.users as users
+  where users.id = (select auth.uid());
+
+  select data into post_data
+  from public.posts
+  where id = p_post_id and workspace_id = p_workspace_id
+  for update;
+  if not found then
+    raise exception 'A publicação não existe nesta empresa.';
+  end if;
+
+  previous_status := post_data ->> 'status';
+  if previous_status is null or previous_status not in ('aprovado', 'ajustes', 'reprovado') then
+    raise exception 'Esta publicação não tem uma decisão de revisão para desfazer.';
+  end if;
+
+  update public.posts
+  set data = post_data || pg_catalog.jsonb_build_object(
+    'status', 'revisao',
+    'updatedAt', undone_at,
+    'history',
+      (case
+        when pg_catalog.jsonb_typeof(post_data -> 'history') = 'array' then post_data -> 'history'
+        else '[]'::jsonb
+      end) || pg_catalog.jsonb_build_array(
+        pg_catalog.jsonb_build_object(
+          'status', 'revisao',
+          'at', undone_at,
+          'author', actor_name,
+          'authorEmail', actor_email,
+          'undoneStatus', previous_status
+        )
+      )
+  ),
+  updated_at = pg_catalog.clock_timestamp()
+  where id = p_post_id and workspace_id = p_workspace_id;
+end;
+$$;
+
+revoke all on function public.undo_review_decision(uuid, text) from public;
+revoke all on function public.undo_review_decision(uuid, text) from anon;
+grant execute on function public.undo_review_decision(uuid, text) to authenticated;
 
 notify pgrst, 'reload schema';

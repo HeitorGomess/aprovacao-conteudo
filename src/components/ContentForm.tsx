@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import {
+  FUNNEL_STAGES,
   getContentImages,
   MAX_CONTENT_IMAGES,
+  STATUS_LABELS,
   type Content,
   type ContentFormData,
   type ContentStatus,
@@ -9,6 +11,7 @@ import {
 } from '../features/content-approval/types';
 import AttachmentImage from './AttachmentImage';
 import DropdownSelect from './DropdownSelect';
+import { useDialog } from './useDialog';
 
 interface ContentFormProps {
   initial?: Content | null;
@@ -32,12 +35,13 @@ const channels = [
   { value: 'Outro', label: 'Outro' },
 ];
 const formats = ['Feed', 'Carrossel', 'Reels', 'Stories', 'Vídeo', 'Artigo', 'Newsletter', 'Anúncio'];
-const statuses: Array<{ value: ContentStatus; label: string }> = [
-  { value: 'rascunho', label: 'Rascunho' },
-  { value: 'revisao', label: 'Em revisão' },
-  { value: 'ajustes', label: 'Ajustes' },
-  { value: 'aprovado', label: 'Aprovado' },
-];
+// "Reprovado" is a reviewer decision: it only shows up here when the content already has it.
+const editableStatuses: ContentStatus[] = ['rascunho', 'revisao', 'ajustes', 'aprovado'];
+
+function statusOptions(current: ContentStatus): Array<{ value: ContentStatus; label: string }> {
+  const values = editableStatuses.includes(current) ? editableStatuses : [...editableStatuses, current];
+  return values.map((value) => ({ value, label: STATUS_LABELS[value] }));
+}
 
 function getErrorMessage(reason: unknown): string {
   if (reason instanceof Error) return reason.message;
@@ -115,6 +119,7 @@ export default function ContentForm({
     caption: initial?.caption || '',
     note: initial?.note || '',
     status: initial?.status || 'rascunho',
+    funnelStage: initial?.funnelStage,
     coverData: initial?.coverData || '',
     additionalImages: initial?.additionalImages || [],
   }));
@@ -122,6 +127,7 @@ export default function ContentForm({
   const [pending, setPending] = useState(false);
   const [processingImages, setProcessingImages] = useState(false);
   const [error, setError] = useState('');
+  const dialogRef = useDialog<HTMLElement>(onClose, !pending);
 
   function update<K extends keyof ContentFormData>(key: K, value: ContentFormData[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -224,7 +230,7 @@ export default function ContentForm({
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="content-modal" role="dialog" aria-modal="true" aria-labelledby="form-title">
+      <section className="content-modal" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="form-title">
         <header className="modal-header">
           <div>
             <p className="eyebrow">PLANEJAMENTO EDITORIAL</p>
@@ -273,10 +279,28 @@ export default function ContentForm({
                   variant="field"
                   value={form.status}
                   onChange={(value) => update('status', value as ContentStatus)}
-                  options={statuses}
+                  options={statusOptions(form.status)}
                 />
               </div>
             </div>
+            <fieldset className="funnel-picker">
+              <legend>Etapa do funil</legend>
+              <div className="funnel-options">
+                {FUNNEL_STAGES.map((stage) => (
+                  <button
+                    aria-pressed={form.funnelStage === stage.value}
+                    className={`funnel-option funnel-${stage.value}`}
+                    key={stage.value}
+                    onClick={() => update('funnelStage', form.funnelStage === stage.value ? undefined : stage.value)}
+                    type="button"
+                  >
+                    <strong>{stage.short}</strong>
+                    <span>{stage.hint}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="muted">Opcional. Clique de novo na etapa escolhida para tirar a marcação.</p>
+            </fieldset>
             <label>
               Link
               <input

@@ -1,26 +1,32 @@
-import type { Content, ContentStatus } from '../features/content-approval/types';
-import { getContentImages } from '../features/content-approval/types';
+import { getContentImages, STATUS_LABELS, type Content } from '../features/content-approval/types';
 import { getChannelLabel, getContentTypeLabel } from '../features/content-approval/contentLabels';
 import { safeExternalUrl } from '../features/content-approval/safeUrl';
 import AttachmentImage from './AttachmentImage';
+import FunnelBadge from './FunnelBadge';
 
 interface ContentCardProps {
   content: Content;
   onEdit: (content: Content) => void;
 }
 
-const statusLabels: Record<ContentStatus, string> = {
-  rascunho: 'Rascunho',
-  revisao: 'Em revisão',
-  ajustes: 'Ajustes',
-  aprovado: 'Aprovado',
-};
-
 export default function ContentCard({ content, onEdit }: ContentCardProps) {
   const images = getContentImages(content);
   const link = safeExternalUrl(content.link);
+  const lastReview = content.reviewComments?.[content.reviewComments.length - 1];
   return (
-    <article className="content-card" onClick={() => onEdit(content)}>
+    <article
+      className="content-card"
+      tabIndex={0}
+      aria-label={`Editar ${content.title}`}
+      onClick={() => onEdit(content)}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onEdit(content);
+        }
+      }}
+    >
       <div className="cover">
         {images.length > 0 ? (
           <AttachmentImage
@@ -37,20 +43,23 @@ export default function ContentCard({ content, onEdit }: ContentCardProps) {
         </time>
       </div>
       <div className="card-body">
-        <h2>{getContentTypeLabel(content.channel, content.format)}</h2>
+        <div className="card-heading">
+          <h2>{getContentTypeLabel(content.channel, content.format)}</h2>
+          <FunnelBadge stage={content.funnelStage} />
+        </div>
         <p className="caption-preview">{content.caption || 'Sem legenda'}</p>
         <div className="card-footer">
-          <span className={`status-pill status-${content.status}`}>{statusLabels[content.status]}</span>
+          <span className={`status-pill status-${content.status}`}>{STATUS_LABELS[content.status]}</span>
           {link && (
             <a href={link} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()}>
               Abrir link ↗
             </a>
           )}
         </div>
-        {content.reviewComments && content.reviewComments.length > 0 && (
+        {lastReview && (
           <section className="programmer-feedback" aria-label="Pareceres da revisão">
-            <strong>Último parecer · {content.reviewComments[content.reviewComments.length - 1].author}</strong>
-            <p>{content.reviewComments[content.reviewComments.length - 1].comment}</p>
+            <strong>Último parecer · {lastReview.author}</strong>
+            <p>{lastReview.comment}</p>
           </section>
         )}
       </div>

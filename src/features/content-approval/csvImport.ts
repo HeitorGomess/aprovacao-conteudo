@@ -1,4 +1,4 @@
-import type { Content, ContentStatus } from './types';
+import type { Content, ContentStatus, FunnelStage } from './types';
 
 const columnAliases: Record<string, keyof Content | 'theme'> = {
   tema: 'theme',
@@ -19,7 +19,18 @@ const columnAliases: Record<string, keyof Content | 'theme'> = {
   coment\u00e1rio: 'note',
   note: 'note',
   status: 'status',
+  funil: 'funnelStage',
+  'etapa do funil': 'funnelStage',
+  funnel: 'funnelStage',
 };
+
+function normalizeFunnelStage(value: string): FunnelStage | undefined {
+  const stage = normalizeHeader(value);
+  if (stage.startsWith('topo') || stage === 'tofu') return 'topo';
+  if (stage.startsWith('meio') || stage === 'mofu') return 'meio';
+  if (stage.startsWith('fundo') || stage === 'bofu') return 'fundo';
+  return undefined;
+}
 
 function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
@@ -67,6 +78,7 @@ function normalizeHeader(value: string): string {
 
 function normalizeStatus(value: string): ContentStatus {
   const status = normalizeHeader(value);
+  if (status.includes('reprov')) return 'reprovado';
   if (status.includes('aprov')) return 'aprovado';
   if (status.includes('ajuste')) return 'ajustes';
   if (status.includes('revis')) return 'revisao';
@@ -273,6 +285,8 @@ export function importContentCsv(text: string): Content[] {
     content.caption = get('caption');
     content.note = get('note');
     content.status = normalizeStatus(get('status'));
+    const funnelStage = normalizeFunnelStage(get('funnelStage'));
+    if (funnelStage) content.funnelStage = funnelStage;
     content.history = [{ status: content.status, at: content.updatedAt }];
     contents.push(content);
   }

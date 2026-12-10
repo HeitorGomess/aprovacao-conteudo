@@ -1,5 +1,5 @@
 import { createClient, type RealtimeChannel, type User } from '@supabase/supabase-js';
-import { getContentImages, type Content, type ContentStatus } from './types';
+import { getContentImages, type Content, type ReviewDecision } from './types';
 import { optimizeAvatarImage } from './optimizeAvatarImage';
 
 export type EditorRole = 'programador' | 'revisor';
@@ -594,7 +594,7 @@ export async function saveContents(workspaceId: string, contents: Content[]): Pr
 export async function submitReviewDecision(
   workspaceId: string,
   postId: string,
-  status: Extract<ContentStatus, 'aprovado' | 'ajustes'>,
+  status: ReviewDecision,
   comment: string,
 ): Promise<void> {
   const params = {
@@ -605,6 +605,20 @@ export async function submitReviewDecision(
   };
   const { error } = await supabase.rpc('submit_review_decision', params);
   if (error) throw error;
+}
+
+/** Returns a content with a review decision (approved, changes, rejected) to "Em revisão". */
+export async function undoReviewDecision(workspaceId: string, postId: string): Promise<void> {
+  const { error } = await supabase.rpc('undo_review_decision', {
+    p_workspace_id: workspaceId,
+    p_post_id: postId,
+  });
+  if (error) {
+    if (error.code === 'PGRST202' || error.message.includes('Could not find the function')) {
+      throw new Error('Desfazer decisões ainda não está configurado neste Supabase. Execute o arquivo SUPABASE_SETUP.sql atualizado.');
+    }
+    throw error;
+  }
 }
 
 export async function resetReviewComments(workspaceId: string, postId: string): Promise<void> {

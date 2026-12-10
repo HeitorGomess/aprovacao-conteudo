@@ -57,7 +57,11 @@ export default function AttachmentImage({
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsOpen(false);
+      if (event.key === 'Escape') {
+        // Keeps a modal behind the image open: it ignores Escape that was already handled.
+        event.preventDefault();
+        setIsOpen(false);
+      }
       if (event.key === 'ArrowLeft' && sources.length > 1) {
         setActiveIndex((index) => (index - 1 + sources.length) % sources.length);
       }

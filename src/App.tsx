@@ -6,7 +6,6 @@ import DropdownSelect from './components/DropdownSelect';
 import LoginForm from './components/LoginForm';
 import ProfileMenu from './components/ProfileMenu';
 import ReviewCard from './components/ReviewCard';
-import ReviewDecisionModal from './components/ReviewDecisionModal';
 import ThemeToggle from './components/ThemeToggle';
 import WorkspaceSwitcher from './components/WorkspaceSwitcher';
 import {
@@ -28,6 +27,7 @@ import {
   resetReviewComments,
   submitReviewDecision,
   subscribeToContents,
+  undoReviewDecision,
   supabase,
   verifyPanelAdmin,
   type EditorRole,
@@ -40,24 +40,31 @@ import { importContentCsv } from './features/content-approval/csvImport';
 import { getChannelLabel } from './features/content-approval/contentLabels';
 import { getWorkspaceDisplayName } from './features/content-approval/workspaceLabels';
 import { safeExternalUrl } from './features/content-approval/safeUrl';
-import type { Content, ContentFormData, ContentStatus, ReviewComment } from './features/content-approval/types';
+import {
+  FUNNEL_STAGES,
+  STATUS_LABELS,
+  STATUSES,
+  isReviewDecision,
+  type Content,
+  type ContentFormData,
+  type ContentStatus,
+  type FunnelStage,
+  type ReviewComment,
+  type ReviewDecision,
+} from './features/content-approval/types';
+import FunnelBadge from './components/FunnelBadge';
 
 type ViewMode = 'cards' | 'calendar' | 'table';
 type AppRoute = 'dashboard' | 'admin' | 'team' | 'profile';
 const VIEW_AS_STORAGE_PREFIX = 'your-space:view-as:';
 const AdminDashboard = lazy(() => import('./components/AdminDashboard'));
 const ContentForm = lazy(() => import('./components/ContentForm'));
+const ReviewDecisionModal = lazy(() => import('./components/ReviewDecisionModal'));
 const UserProfilePage = lazy(() => import('./components/UserProfilePage'));
 const WorkspaceTeamDashboard = lazy(() => import('./components/WorkspaceTeamDashboard'));
 
-const statusLabels: Record<ContentStatus, string> = {
-  rascunho: 'Rascunho',
-  revisao: 'Em revisão',
-  ajustes: 'Ajustes',
-  aprovado: 'Aprovado',
-};
-
-const statuses = Object.keys(statusLabels) as ContentStatus[];
+const statusLabels = STATUS_LABELS;
+const statuses = STATUSES;
 
 function getAppRoute(): AppRoute {
   const searchParams = new URLSearchParams(window.location.search);
@@ -151,6 +158,7 @@ function App() {
   const [view, setView] = useState<ViewMode>('cards');
   const [statusFilter, setStatusFilter] = useState<ContentStatus | ''>('');
   const [channelFilter, setChannelFilter] = useState('');
+  const [funnelFilter, setFunnelFilter] = useState<FunnelStage | 'none' | ''>('');
   const [query, setQuery] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Content | null>(null);
@@ -451,9 +459,11 @@ function App() {
     return monthContents.filter((content) => {
       if (statusFilter && content.status !== statusFilter) return false;
       if (channelFilter && content.channel !== channelFilter) return false;
+      if (funnelFilter === 'none' && content.funnelStage) return false;
+      if (funnelFilter && funnelFilter !== 'none' && content.funnelStage !== funnelFilter) return false;
       return !normalizedQuery || `${content.title} ${content.caption}`.toLocaleLowerCase('pt-BR').includes(normalizedQuery);
     }).sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'pt-BR'));
-  }, [monthContents, statusFilter, channelFilter, query]);
+  }, [monthContents, statusFilter, channelFilter, funnelFilter, query]);
 
   async function handleLogin(email: string, password: string) {
     const { error: loginError } = await supabase.auth.signInWithPassword({ email, password });
@@ -568,19 +578,50 @@ function App() {
     setError('');
   }
 
-  async function handleReviewDecision(
-    content: Content,
-    status: Extract<ContentStatus, 'aprovado' | 'ajustes'>,
-    comment: string,
-  ) {
-    const now = new Date().toISOString();
-    const normalizedComment = comment.trim();
+  function currentActor(): { actorName: string; actorEmail: string } {
     const actorEmail = demoMode ? 'admin@exemplo.com' : session?.user.email || '';
     const actorName = demoMode
       ? 'Administrador demo'
       : typeof session?.user.user_metadata?.full_name === 'string' && session.user.user_metadata.full_name.trim()
         ? session.user.user_metadata.full_name.trim()
         : actorEmail || 'Usuário';
+    return { actorName, actorEmail };
+  }
+
+  async function handleUndoReviewDecision(content: Content) {
+    if (!isReviewDecision(content.status)) return;
+    const now = new Date().toISOString();
+    const { actorName, actorEmail } = currentActor();
+    const updated: Content = {
+      ...content,
+      status: 'revisao',
+      updatedAt: now,
+      history: [
+        ...content.history.slice(-19),
+        { status: 'revisao', at: now, author: actorName, authorEmail: actorEmail, undoneStatus: content.status },
+      ],
+    };
+    try {
+      if (!demoMode) {
+        if (!activeWorkspace) throw new Error('Selecione uma empresa antes de desfazer a decisão.');
+        await undoReviewDecision(activeWorkspace.id, content.id);
+      }
+      setContents((current) => current.map((item) => item.id === updated.id ? updated : item));
+      setReviewing(updated);
+      setError('');
+    } catch (reason) {
+      throw new Error(`Não foi possível desfazer a decisão: ${getErrorMessage(reason)}`);
+    }
+  }
+
+  async function handleReviewDecision(
+    content: Content,
+    status: ReviewDecision,
+    comment: string,
+  ) {
+    const now = new Date().toISOString();
+    const normalizedComment = comment.trim();
+    const { actorName, actorEmail } = currentActor();
     const reviewComment: ReviewComment = {
       at: now,
       author: actorName,
@@ -687,6 +728,7 @@ function App() {
     setError('');
     setStatusFilter('');
     setChannelFilter('');
+    setFunnelFilter('');
     setQuery('');
     updateWorkspaceUrl(workspace.slug);
   }
@@ -1166,6 +1208,15 @@ function App() {
           <option value="">Todos os canais</option>
           {channels.map((channel) => <option key={channel} value={channel}>{getChannelLabel(channel)}</option>)}
         </select>
+        <select
+          aria-label="Filtrar por etapa do funil"
+          value={funnelFilter}
+          onChange={(event) => setFunnelFilter(event.target.value as FunnelStage | 'none' | '')}
+        >
+          <option value="">Todas as etapas do funil</option>
+          {FUNNEL_STAGES.map((stage) => <option key={stage.value} value={stage.value}>{stage.label}</option>)}
+          <option value="none">Sem etapa definida</option>
+        </select>
       </section>
 
       {error && <div className="notice" role="alert">{error}<button className="icon-button" onClick={() => setError('')} type="button" aria-label="Fechar aviso">×</button></div>}
@@ -1193,7 +1244,7 @@ function App() {
             <ReviewCard
               content={content}
               key={content.id}
-              onReview={content.status === 'revisao' ? setReviewing : undefined}
+              onReview={setReviewing}
             />
           ))}
         </section>
@@ -1208,7 +1259,7 @@ function App() {
           <table>
             <thead>
               <tr>
-                <th>Data</th><th>Conteúdo</th><th>Canal</th><th>Formato</th><th>Status</th><th>Link</th>
+                <th>Data</th><th>Conteúdo</th><th>Canal</th><th>Formato</th><th>Funil</th><th>Status</th><th>Link</th>
                 {isReviewer && <th>Parecer</th>}
               </tr>
             </thead>
@@ -1219,14 +1270,15 @@ function App() {
                   <td className="table-title">{content.title}</td>
                   <td>{getChannelLabel(content.channel)}</td>
                   <td>{content.format}</td>
+                  <td>{content.funnelStage ? <FunnelBadge stage={content.funnelStage} /> : <span className="muted">—</span>}</td>
                   <td><span className={`status-pill status-${content.status}`}>{statusLabels[content.status]}</span></td>
                   <td>{safeExternalUrl(content.link) ? <a href={safeExternalUrl(content.link)} onClick={(event) => event.stopPropagation()} target="_blank" rel="noopener noreferrer">Abrir ↗</a> : '—'}</td>
                   {isReviewer && (
                     <td>
                       {content.status === 'revisao' ? (
-                        <button className="button button-primary" onClick={() => setReviewing(content)} type="button">Aprovar</button>
+                        <button className="button button-primary" onClick={() => setReviewing(content)} type="button">Revisar</button>
                       ) : (
-                        <span className="muted">Parecer registrado</span>
+                        <button className="button" onClick={() => setReviewing(content)} type="button">Abrir parecer</button>
                       )}
                     </td>
                   )}
@@ -1264,7 +1316,6 @@ function App() {
                       <button
                         className={`calendar-item status-${content.status}`}
                         key={content.id}
-                        disabled={isReviewer && content.status !== 'revisao'}
                         onClick={(event) => {
                           event.stopPropagation();
                           if (isReviewer) setReviewing(content);
@@ -1298,11 +1349,15 @@ function App() {
         </Suspense>
       )}
       {reviewing && (
-        <ReviewDecisionModal
-          content={reviewing}
-          onClose={() => setReviewing(null)}
-          onSubmit={(status, comment) => handleReviewDecision(reviewing, status, comment)}
-        />
+        <Suspense fallback={null}>
+          <ReviewDecisionModal
+            key={reviewing.id}
+            content={reviewing}
+            onClose={() => setReviewing(null)}
+            onSubmit={(status, comment) => handleReviewDecision(reviewing, status, comment)}
+            onUndo={() => handleUndoReviewDecision(reviewing)}
+          />
+        </Suspense>
       )}
     </main>
   );
