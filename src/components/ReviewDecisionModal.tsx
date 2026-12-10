@@ -61,10 +61,8 @@ export default function ReviewDecisionModal({ content, onClose, onSubmit, onUndo
 
   async function submit(status: ReviewDecision) {
     const trimmedComment = comment.trim();
-    if (status !== 'aprovado' && !trimmedComment) {
-      setError(status === 'reprovado'
-        ? 'Explique por que a publicação foi reprovada antes de enviar.'
-        : 'Descreva o que precisa ser alterado antes de devolver a publicação.');
+    if (status === 'ajustes' && !trimmedComment) {
+      setError('Descreva o que precisa ser alterado antes de devolver a publicação.');
       commentRef.current?.focus();
       return;
     }
@@ -160,7 +158,7 @@ export default function ReviewDecisionModal({ content, onClose, onSubmit, onUndo
                 {error ? (
                   <p className="form-error" id="review-error" role="alert">{error}</p>
                 ) : (
-                  <p className="muted">O comentário é opcional para aprovar e obrigatório para devolver para ajustes ou reprovar.</p>
+                  <p className="muted">O comentário é opcional para aprovar ou reprovar e obrigatório para devolver para ajustes.</p>
                 )}
                 <label>
                   Comentário
@@ -173,7 +171,7 @@ export default function ReviewDecisionModal({ content, onClose, onSubmit, onUndo
                     onChange={(event) => setComment(event.target.value)}
                     maxLength={2000}
                     rows={5}
-                    placeholder="Para ajustes ou reprovação, explique o motivo…"
+                    placeholder="Para devolver para ajustes, explique o que mudar…"
                   />
                 </label>
               </>

@@ -65,7 +65,7 @@ as $$
     );
 $$;
 
--- 3) Parecer aceita "reprovado" (comentário obrigatório, como em ajustes).
+-- 3) Parecer aceita "reprovado" (comentário opcional; só ajustes exige comentário).
 create or replace function public.submit_review_decision(
   p_workspace_id uuid,
   p_post_id text,
@@ -125,9 +125,6 @@ begin
   end if;
   if p_status = 'ajustes' and pg_catalog.length(pg_catalog.btrim(coalesce(p_comment, ''))) = 0 then
     raise exception 'Escreva um comentário para registrar os ajustes necessários.';
-  end if;
-  if p_status = 'reprovado' and pg_catalog.length(pg_catalog.btrim(coalesce(p_comment, ''))) = 0 then
-    raise exception 'Escreva um comentário explicando a reprovação.';
   end if;
 
   select data into post_data

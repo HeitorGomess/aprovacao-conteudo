@@ -1312,9 +1312,6 @@ begin
   if p_status = 'ajustes' and pg_catalog.length(pg_catalog.btrim(coalesce(p_comment, ''))) = 0 then
     raise exception 'Escreva um comentário para registrar os ajustes necessários.';
   end if;
-  if p_status = 'reprovado' and pg_catalog.length(pg_catalog.btrim(coalesce(p_comment, ''))) = 0 then
-    raise exception 'Escreva um comentário explicando a reprovação.';
-  end if;
 
   select data into post_data
   from public.posts
