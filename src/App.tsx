@@ -234,7 +234,12 @@ function App() {
         }
         if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
         if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') setPasswordRecovery(false);
-        setSession(nextSession);
+        setSession((previousSession) => (
+          previousSession?.access_token === nextSession?.access_token
+          && previousSession?.user.id === nextSession?.user.id
+            ? previousSession
+            : nextSession
+        ));
         setAuthError('');
         if (confirmingSignup) setAuthLoading(true);
         else setAuthLoading(false);
@@ -382,7 +387,8 @@ function App() {
   }, [demoMode, session?.user.id]);
 
   useEffect(() => {
-    if (demoMode || !session) {
+    const userId = session?.user.id;
+    if (demoMode || !userId) {
       setLoading(false);
       return;
     }
@@ -418,7 +424,7 @@ function App() {
       active = false;
       unsubscribe?.();
     };
-  }, [activeWorkspace?.id, demoMode, month, session]);
+  }, [activeWorkspace?.id, demoMode, month, session?.user.id]);
 
   const monthContents = useMemo(
     () => contents.filter((content) => (
@@ -1158,7 +1164,7 @@ function App() {
 
       {error && <div className="notice" role="alert">{error}<button className="icon-button" onClick={() => setError('')} type="button" aria-label="Fechar aviso">×</button></div>}
 
-      {loading ? (
+      {loading && contents.length === 0 ? (
         <div className="empty-state"><p>Carregando conteúdos…</p></div>
       ) : isReviewer && visibleContents.length === 0 && view !== 'calendar' ? (
         <div className="empty-state">
