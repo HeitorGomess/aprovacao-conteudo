@@ -27,8 +27,10 @@ export interface RepostSuggestion {
   saves: number;
   shares?: number;
   dms?: number;
+  comments?: number;
   engagement?: string;
-  leads: number;
+  /** null when no lead source (CRM, WhatsApp) is connected yet. */
+  leads: number | null;
   sales?: number;
   sources: Partial<Record<LeadSource, number>>;
   score: number;
@@ -37,6 +39,9 @@ export interface RepostSuggestion {
   caption: string;
   /** Slot chosen from the connected profile's best times. */
   time: string;
+  /** Real posts: cover image and link to the original on Instagram. */
+  thumbnail?: string;
+  permalink?: string;
   /** Past suggestions already decided. */
   decided?: { state: 'publicado' | 'recusado'; at?: string; reason?: string };
 }

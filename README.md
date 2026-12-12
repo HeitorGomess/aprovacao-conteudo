@@ -53,6 +53,26 @@ Enquanto o SQL não for executado, o painel continua salvando as imagens dentro 
 
 No navegador, o `index.html` define uma Content Security Policy que só permite scripts do próprio site e conexões com o Supabase do projeto. O app se recusa a abrir dentro de um iframe, e links de conteúdo só são exibidos se forem `http` ou `https`.
 
+## Queue Repost e Instagram
+
+O **Queue Repost** (botão ao lado de **+ Nova empresa**) sugere reposts dos melhores posts do perfil e programa os conteúdos aprovados nos melhores horários do público. No modo demonstração (`?demo=1`) tudo usa dados de exemplo; na versão normal ele lê o Instagram conectado a cada empresa.
+
+A conexão usa a **API do Instagram com login do Instagram** (Business Login), da Meta. Funciona com contas profissionais (Empresa ou Criador de conteúdo) e não exige página do Facebook.
+
+**No servidor (já criado no projeto Supabase):**
+
+- [`SUPABASE_INSTAGRAM.sql`](./SUPABASE_INSTAGRAM.sql): `instagram_accounts` (dados públicos da conta, leitura pelos membros da empresa), `instagram_tokens`, `instagram_oauth_states` e `instagram_cache` (só as Edge Functions acessam).
+- Edge Functions em [`supabase/functions`](./supabase/functions): `instagram` (iniciar conexão, desconectar e ler posts, insights e melhores horários) e `instagram-callback` (retorno do login do Instagram). O token fica só no servidor e é renovado automaticamente antes de vencer (60 dias).
+
+**Para ativar a conexão:**
+
+1. Em [developers.facebook.com](https://developers.facebook.com/apps), crie um app do tipo **Empresa** e adicione o produto **Instagram** → **Configuração da API com login do Instagram**.
+2. Em **Configurar login empresarial do Instagram**, cadastre a URL de redirecionamento: `https://rinsachmljzzzvcgqowi.supabase.co/functions/v1/instagram-callback`.
+3. Copie o **ID do app do Instagram** e a **Chave secreta do app do Instagram** e cadastre em [Supabase → Edge Functions → Secrets](https://supabase.com/dashboard/project/rinsachmljzzzvcgqowi/functions/secrets) como `INSTAGRAM_APP_ID` e `INSTAGRAM_APP_SECRET`. Nunca coloque a chave secreta no código.
+4. Enquanto o app estiver em modo de desenvolvimento, só contas adicionadas como **testadoras do Instagram** (em **Funções do app**) conseguem conectar; cada conta precisa aceitar o convite no Instagram. Para clientes, envie o app para a **Análise do app** pedindo acesso avançado a `instagram_business_basic`, `instagram_business_manage_insights` e `instagram_business_content_publish`, e conclua a verificação da empresa.
+
+Depois disso, em **Queue Repost → Conexões**, administradores e programadores da empresa clicam em **Conectar com o Instagram**. O melhor horário vem dos seguidores online por hora (contas com 100+ seguidores) ou, na falta dele, do engajamento dos próprios posts. A publicação automática dos reposts aprovados é a próxima etapa.
+
 ## Desenvolvimento local
 
 ```sh
