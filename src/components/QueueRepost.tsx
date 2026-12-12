@@ -20,6 +20,16 @@ import {
   type RepostFormat,
   type RepostSuggestion,
 } from '../features/queue-repost/queueData';
+import {
+  buildSuggestions,
+  disconnectInstagram,
+  getInstagramAccount,
+  getInstagramInsights,
+  isInstagramConfigured,
+  startInstagramConnect,
+  type InstagramAccount,
+  type InstagramInsights,
+} from '../features/queue-repost/instagramService';
 
 type QueueTab = 'fila' | 'programar' | 'resultados' | 'agenda' | 'regras' | 'conexoes';
 type Decision = { state: 'agendado' | 'publicado' | 'recusado'; at?: string; reason?: string };
@@ -46,6 +56,7 @@ const DEFAULT_RULES: Rules = {
 };
 const REJECT_REASONS = ['Tema vencido', 'Não gosto desse post', 'Agora não (volta em 30 dias)', 'Legenda ou capa ruim', 'Muito parecido com algo recente'];
 const DAY_NAMES = ['Ontem', 'Hoje', 'Amanhã'];
+const REAL_HEATMAP_HOURS = Array.from({ length: 16 }, (_, index) => `${String(index + 7).padStart(2, '0')}h`);
 
 function readStored<T>(key: string, fallback: T): T {
   try {
@@ -79,10 +90,12 @@ function Delta({ before, after, large = false }: { before: number; after: number
   );
 }
 
-function Thumb({ item, small = false }: { item: { tone: number; format: RepostFormat; slides?: number; duration?: string; originalDate?: string }; small?: boolean }) {
-  if (small) return <span className={`qr-mini qr-tone-${item.tone}`} aria-hidden="true" />;
+function Thumb({ item, small = false }: { item: { tone: number; format: RepostFormat; slides?: number; duration?: string; originalDate?: string; thumbnail?: string }; small?: boolean }) {
+  const image = item.thumbnail ? <img alt="" className="qr-thumb-img" loading="lazy" referrerPolicy="no-referrer" src={item.thumbnail} /> : null;
+  if (small) return <span className={`qr-mini qr-tone-${item.tone}`} aria-hidden="true">{image}</span>;
   return (
     <div className={`qr-thumb qr-tone-${item.tone}`} aria-hidden="true">
+      {image}
       <span className="qr-thumb-format">{FORMAT_LABELS[item.format]}</span>
       {item.format === 'carrossel' && item.slides && <span className="qr-thumb-pos">1/{item.slides}</span>}
       {item.format === 'reels' && <span className="qr-thumb-play">▶</span>}
@@ -128,7 +141,18 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
   const [edits, setEdits] = useStored<Record<string, Edit>>(`${prefix}edits`, {});
   const [scheduled, setScheduled] = useStored<Record<string, { time: string }>>(`${prefix}scheduled`, {});
   const [rules, setRules] = useStored<Rules>(`${prefix}rules`, DEFAULT_RULES);
-  const [connection, setConnection] = useStored<Connection>(`${prefix}connection`, { connected: demoMode, handle: demoMode ? '@perfil.demo' : '' });
+  const [demoConnection, setDemoConnection] = useStored<Connection>(`${prefix}connection`, { connected: true, handle: '@perfil.demo' });
+  const real = !demoMode;
+  const [igAccount, setIgAccount] = useState<InstagramAccount | null>(null);
+  const [igInsights, setIgInsights] = useState<InstagramInsights | null>(null);
+  const [igLoading, setIgLoading] = useState(real);
+  const [igInsightsLoading, setIgInsightsLoading] = useState(false);
+  const [igError, setIgError] = useState('');
+  const [igBusy, setIgBusy] = useState(false);
+  const [igConfigured, setIgConfigured] = useState<boolean | null>(null);
+  const connection: Connection = real
+    ? { connected: Boolean(igAccount), handle: igAccount ? `@${igAccount.username}` : '' }
+    : demoConnection;
   const [modal, setModal] = useState<ModalState>(null);
   const [toast, setToast] = useState<Toast>(null);
   const [newTheme, setNewTheme] = useState('');
@@ -138,6 +162,80 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
     const timer = window.setTimeout(() => setToast(null), 5000);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  async function loadInsights(force = false) {
+    setIgInsightsLoading(true);
+    setIgError('');
+    try {
+      setIgInsights(await getInstagramInsights(workspaceId, force));
+    } catch (reason) {
+      setIgError(reason instanceof Error ? reason.message : 'Não foi possível ler os dados do Instagram.');
+    } finally {
+      setIgInsightsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!real) return undefined;
+    let active = true;
+    setIgLoading(true);
+    setIgInsights(null);
+    setIgError('');
+    getInstagramAccount(workspaceId)
+      .then((account) => {
+        if (!active) return;
+        setIgAccount(account);
+        if (account) void loadInsights();
+      })
+      .catch((reason) => active && setIgError(reason instanceof Error ? reason.message : 'Não foi possível verificar a conexão.'))
+      .finally(() => active && setIgLoading(false));
+    isInstagramConfigured().then((value) => active && setIgConfigured(value)).catch(() => active && setIgConfigured(null));
+    return () => { active = false; };
+  }, [real, workspaceId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    // Back from Instagram's login: ?instagram=conectado|erro&instagram_msg=...
+    const url = new URL(window.location.href);
+    const status = url.searchParams.get('instagram');
+    if (!status) return;
+    const message = url.searchParams.get('instagram_msg');
+    url.searchParams.delete('instagram');
+    url.searchParams.delete('instagram_msg');
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    if (status === 'conectado') {
+      setToast({ message: 'Instagram conectado! Lendo os posts e os melhores horários do perfil…' });
+      setTab('fila');
+    } else {
+      setToast({ message: message || 'Não foi possível conectar o Instagram.' });
+      setTab('conexoes');
+    }
+  }, []);
+
+  async function connectInstagram() {
+    setIgBusy(true);
+    setIgError('');
+    try {
+      await startInstagramConnect(workspaceId);
+    } catch (reason) {
+      setIgError(reason instanceof Error ? reason.message : 'Não foi possível iniciar a conexão.');
+      setIgBusy(false);
+    }
+  }
+
+  async function disconnect() {
+    if (!real) { setDemoConnection({ connected: false, handle: '' }); return; }
+    setIgBusy(true);
+    try {
+      await disconnectInstagram(workspaceId);
+      setIgAccount(null);
+      setIgInsights(null);
+      setToast({ message: 'Instagram desconectado desta empresa.' });
+    } catch (reason) {
+      setIgError(reason instanceof Error ? reason.message : 'Não foi possível desconectar.');
+    } finally {
+      setIgBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!modal) return undefined;
@@ -160,6 +258,20 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
   );
   const isInstagram = (content: Content) => !content.channel || /instagram|multicanal|redes/i.test(content.channel);
 
+  /* Fonte dos dados: exemplo no modo demo, Instagram conectado na versão real. */
+  const realTimes = real && igInsights ? igInsights.bestTimes.map((times, index) => (times.length ? times : BEST_TIMES[index])) : null;
+  const timesForDate = (dateIso: string) => (realTimes ? realTimes[new Date(`${dateIso}T12:00:00`).getDay()] : bestTimesFor(dateIso));
+  const weekBest = realTimes || BEST_TIMES;
+  const heatHours = real && igInsights ? REAL_HEATMAP_HOURS : HEATMAP_HOURS;
+  const activity = real && igInsights
+    ? heatHours.map((hour) => WEEKDAYS.map((_, weekday) => igInsights.heatmap[weekday]?.[parseInt(hour, 10)] ?? 0))
+    : AUDIENCE_ACTIVITY;
+  const suggestions = useMemo(
+    () => (real ? (igInsights ? buildSuggestions(igInsights.media, rules, (offset) => timesForDate(isoDateOffset(offset))) : []) : SUGGESTIONS),
+    [real, igInsights, rules], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const results = real ? [] : REPOST_RESULTS;
+
   function decide(item: RepostSuggestion, decision: Decision, message: string) {
     setDecisions({ ...decisions, [item.id]: decision });
     setModal(null);
@@ -181,7 +293,7 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
   function scheduleAll() {
     const next = { ...scheduled };
     plannable.filter(isInstagram).forEach((content) => {
-      if (!next[content.id]) next[content.id] = { time: bestTimesFor(content.date)[0] };
+      if (!next[content.id]) next[content.id] = { time: timesForDate(content.date)[0] };
     });
     setScheduled(next);
     setToast({ message: 'Todos os planejados aprovados foram programados no melhor horário' });
@@ -204,14 +316,24 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
 
   /* ---------- Fila do dia ---------- */
   function renderQueue() {
-    const list = SUGGESTIONS.filter((item) => item.day === day);
+    if (real && !igInsights) return insightsPending;
+    if (real && !suggestions.length) {
+      return (
+        <div className="qr-empty">
+          <strong>Nenhum post pronto para repost</strong>
+          <p className="muted">Nenhum post de {connection.handle} passa pelas regras atuais (descanso mínimo de {rules.restDays} dias, formatos e temas bloqueados). Ajuste em Regras.</p>
+          <button className="button" onClick={() => setTab('regras')} type="button">Abrir Regras</button>
+        </div>
+      );
+    }
+    const list = suggestions.filter((item) => item.day === day);
     const open = list.filter((item) => !stateOf(item));
     const visible = open.filter((item) => (!formatFilter || item.format === formatFilter) && (!funnelFilter || item.funnel === funnelFilter));
     const done = list.filter((item) => stateOf(item));
     const approved = list.filter((item) => stateOf(item) === 'agendado' || stateOf(item) === 'publicado').length;
     const rejected = list.filter((item) => stateOf(item) === 'recusado').length;
     const count = (stage: FunnelStage) => list.filter((item) => item.funnel === stage).length;
-    const times = bestTimesFor(isoDateOffset(day));
+    const times = timesForDate(isoDateOffset(day));
     return (
       <>
         {help('a fila do dia', [
@@ -269,20 +391,25 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
                 <h3>“{item.title}”</h3>
                 <div className="qr-insights">
                   {(item.format === 'reels'
-                    ? [[formatNumber(item.reach), 'reproduções'], [item.retention, 'retenção'], [formatNumber(item.saves), 'salvamentos'], [String(item.dms ?? 0), 'DMs']]
+                    ? [[formatNumber(item.reach), 'reproduções'], [item.retention, 'retenção'], [formatNumber(item.saves), 'salvamentos'], item.dms != null ? [String(item.dms), 'DMs'] : [formatNumber(item.shares ?? 0), 'compartilh.']]
                     : [[formatNumber(item.reach), 'alcance'], [formatNumber(item.saves), 'salvamentos'], [formatNumber(item.shares ?? 0), 'compartilh.'], [item.engagement, 'engajamento']]
                   ).map(([value, label]) => <div key={label}><b>{value}</b><small>{label}</small></div>)}
-                  <div className="qr-insight-lead"><b>{item.leads}</b><small>leads{item.sales ? ` · ${item.sales} venda${item.sales > 1 ? 's' : ''}` : ''}</small></div>
+                  {item.leads == null
+                    ? <div className="qr-insight-lead"><b>{item.comments ?? '—'}</b><small>comentários</small></div>
+                    : <div className="qr-insight-lead"><b>{item.leads}</b><small>leads{item.sales ? ` · ${item.sales} venda${item.sales > 1 ? 's' : ''}` : ''}</small></div>}
                 </div>
                 <p className="qr-why"><b>Por que agora:</b> {item.why}</p>
                 <details className="qr-more">
-                  <summary>Legenda sugerida e origem dos leads</summary>
-                  <div className="qr-caption"><small>{item.format === 'reels' ? 'Nova legenda + capa' : 'Nova legenda'}{edits[item.id] ? ' · editada' : ''}</small>{captionOf(item)}</div>
-                  <div className="qr-sources">
-                    {(Object.entries(item.sources) as Array<[LeadSource, number]>).map(([source, value]) => (
-                      <span key={source} className="qr-source">{SOURCE_LABELS[source]} · {value}</span>
-                    ))}
-                  </div>
+                  <summary>{item.permalink ? 'Legenda e post original' : 'Legenda sugerida e origem dos leads'}</summary>
+                  <div className="qr-caption"><small>{item.permalink ? 'Legenda' : item.format === 'reels' ? 'Nova legenda + capa' : 'Nova legenda'}{edits[item.id] ? ' · editada' : ''}</small>{captionOf(item) || 'Sem legenda'}</div>
+                  {Object.keys(item.sources).length > 0 && (
+                    <div className="qr-sources">
+                      {(Object.entries(item.sources) as Array<[LeadSource, number]>).map(([source, value]) => (
+                        <span key={source} className="qr-source">{SOURCE_LABELS[source]} · {value}</span>
+                      ))}
+                    </div>
+                  )}
+                  {item.permalink && <a href={item.permalink} rel="noreferrer" target="_blank">Ver post original no Instagram ↗</a>}
                 </details>
                 <div className="qr-when-big"><small>Vai sair</small><b>{dayLabel(item.day)}, {timeOf(item)}</b><span>melhor horário</span></div>
                 <div className="qr-actions">
@@ -356,7 +483,7 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
         )}
         <div className="qr-tile-grid qr-tile-grid-wide">
           {instagram.map((content) => {
-            const times = bestTimesFor(content.date);
+            const times = timesForDate(content.date);
             const current = scheduled[content.id];
             const date = new Date(`${content.date}T12:00:00`);
             return (
@@ -403,8 +530,113 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
     );
   }
 
+  const insightsPending = (
+    <div className="qr-empty">
+      {igError ? (
+        <>
+          <strong>Não foi possível ler o Instagram</strong>
+          <p className="muted">{igError}</p>
+          <button className="button button-primary" onClick={() => void loadInsights(true)} type="button">Tentar de novo</button>
+        </>
+      ) : (
+        <>
+          <strong>Lendo os posts e os insights de {connection.handle}…</strong>
+          <p className="muted">Na primeira vez pode levar até um minuto.</p>
+        </>
+      )}
+    </div>
+  );
+
+  function renderRealResults() {
+    if (!igInsights) return insightsPending;
+    const { current, previous } = igInsights.account;
+    const change = (key: string): [string, boolean] | null => {
+      if (!(key in current) || !previous[key]) return null;
+      const value = percentChange(previous[key], current[key]);
+      return [`${value >= 0 ? '+' : ''}${value}%`, value >= 0];
+    };
+    const kpis: Array<[string, string, [string, boolean] | null]> = [
+      ['Seguidores', igInsights.profile.followers != null ? formatNumber(igInsights.profile.followers) : '—', null],
+      ...([['reach', 'Alcance'], ['views', 'Visualizações'], ['accounts_engaged', 'Contas engajadas'], ['total_interactions', 'Interações'],
+        ['profile_views', 'Visitas ao perfil'], ['website_clicks', 'Cliques no link da bio'], ['likes', 'Curtidas'], ['comments', 'Comentários'],
+        ['saves', 'Salvamentos'], ['shares', 'Compartilhamentos']] as Array<[string, string]>)
+        .filter(([key]) => key in current)
+        .map(([key, label]): [string, string, [string, boolean] | null] => [label, formatNumber(current[key]), change(key)]),
+    ];
+    const reachOf = (item: InstagramInsights['media'][number]) => item.reach ?? item.views ?? 0;
+    const byFormat = (Object.keys(FORMAT_LABELS) as RepostFormat[]).map((format) => {
+      const items = igInsights.media.filter((item) => item.type === format);
+      const avg = items.length ? Math.round(items.reduce((sum, item) => sum + reachOf(item), 0) / items.length) : 0;
+      return { format, count: items.length, avg };
+    });
+    const maxFormat = Math.max(1, ...byFormat.map((item) => item.avg));
+    const top = [...igInsights.media].sort((a, b) => reachOf(b) - reachOf(a)).slice(0, 5);
+    const sourceLabel = igInsights.bestTimesSource === 'online_followers'
+      ? 'Seguidores online por hora, últimos 30 dias'
+      : igInsights.bestTimesSource === 'engagement' ? 'Engajamento dos seus posts por dia e horário' : 'Horários de referência (poucos dados ainda)';
+    return (
+      <>
+        {help('os resultados', [
+          <><b>Métricas do perfil:</b> o que o Instagram entrega sobre {connection.handle} nos últimos 30 dias, comparado com os 30 dias anteriores.</>,
+          <><b>Melhores horários:</b> calculados do perfil conectado; são os horários que o Queue Repost usa para agendar.</>,
+          <><b>Antes × depois:</b> aparece aqui assim que os primeiros reposts forem publicados.</>,
+        ])}
+        <div className="qr-row qr-row-between">
+          <h3 className="qr-section-title">Métricas de {connection.handle} · últimos 30 dias</h3>
+          <button className="button" disabled={igInsightsLoading} onClick={() => void loadInsights(true)} type="button">{igInsightsLoading ? 'Atualizando…' : 'Atualizar dados'}</button>
+        </div>
+        <div className="qr-kpis">
+          {kpis.map(([label, value, delta]) => (
+            <div key={label} className="qr-kpi"><small>{label}</small><b>{value}</b>
+              {delta ? <span className={delta[1] ? 'qr-up' : 'qr-down'}>{delta[1] ? '▲' : '▼'} {delta[0]} vs 30 dias anteriores</span> : <span className="muted">agora</span>}
+            </div>
+          ))}
+        </div>
+        <div className="qr-two">
+          <div className="qr-box">
+            <h4>Melhores horários do seu público</h4>
+            <small>{sourceLabel} · horário de Brasília</small>
+            <div className="qr-heat">
+              <span />
+              {WEEKDAYS.map((weekday) => <span key={weekday}>{weekday}</span>)}
+              {activity.map((row, rowIndex) => (
+                <FragmentRow key={heatHours[rowIndex]} label={heatHours[rowIndex]} row={row} />
+              ))}
+            </div>
+          </div>
+          <div className="qr-box">
+            <h4>Posts com maior alcance</h4>
+            <small>Entre os {igInsights.media.length} posts mais recentes</small>
+            <div className="qr-result-list">
+              {top.map((item) => (
+                <a key={item.id} className="qr-result-link" href={item.permalink} rel="noreferrer" target="_blank">
+                  <Thumb item={{ tone: 3, format: item.type, thumbnail: item.thumbnail }} small />
+                  <span><b>{item.caption.split('\n')[0] || 'Sem legenda'}</b><small>{FORMAT_LABELS[item.type]} · {new Date(item.timestamp).toLocaleDateString('pt-BR')}</small></span>
+                  <b>{formatNumber(reachOf(item))}</b>
+                </a>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="qr-two">
+          <div className="qr-box"><h4>Alcance médio por formato</h4><small>Posts recentes do perfil</small>
+            {byFormat.map(({ format, count, avg }) => (
+              <div key={format} className="qr-bar-row"><span>{FORMAT_LABELS[format]}<small>{count ? `${formatNumber(avg)} · ${count} post(s)` : 'sem posts'}</small></span><Track value={avg} max={maxFormat} tone="accent" /></div>
+            ))}
+          </div>
+          <div className="qr-box"><h4>Antes × depois do repost</h4>
+            <p className="muted">Quando os primeiros reposts forem publicados, este quadro compara cada repost com o post original: alcance, salvamentos, compartilhamentos e seguidores.</p>
+          </div>
+        </div>
+        {igInsights.warnings.length > 0 && <div className="qr-help"><strong>Observações do Instagram</strong><ul>{igInsights.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></div>}
+        <p className="qr-note">Atualizado em {new Date(igInsights.fetchedAt).toLocaleString('pt-BR')}.</p>
+      </>
+    );
+  }
+
   /* ---------- Resultados ---------- */
   function renderResults() {
+    if (real) return renderRealResults();
     const result = REPOST_RESULTS.find((item) => item.id === selectedResult) || REPOST_RESULTS[0];
     const factor = period === 7 ? 0.24 : period === 90 ? 2.9 : 1;
     const scaled = (value: number) => formatNumber(Math.round(value * factor));
@@ -490,8 +722,8 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
             <div className="qr-heat">
               <span />
               {WEEKDAYS.map((weekday) => <span key={weekday}>{weekday}</span>)}
-              {AUDIENCE_ACTIVITY.map((row, rowIndex) => (
-                <FragmentRow key={HEATMAP_HOURS[rowIndex]} label={HEATMAP_HOURS[rowIndex]} row={row} />
+              {activity.map((row, rowIndex) => (
+                <FragmentRow key={heatHours[rowIndex]} label={heatHours[rowIndex]} row={row} />
               ))}
             </div>
           </div>
@@ -519,11 +751,11 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
 
   /* ---------- Agenda e publicados ---------- */
   function renderAgenda() {
-    const queued = SUGGESTIONS.filter((item) => decisions[item.id] && decisions[item.id].state === 'agendado');
-    const publishedNow = SUGGESTIONS.filter((item) => decisions[item.id]?.state === 'publicado');
+    const queued = suggestions.filter((item) => decisions[item.id] && decisions[item.id].state === 'agendado');
+    const publishedNow = suggestions.filter((item) => decisions[item.id]?.state === 'publicado');
     const planned = plannable.filter((content) => scheduled[content.id]);
-    const avgGain = Math.round(REPOST_RESULTS.reduce((sum, item) => sum + percentChange(item.before.alc, item.after.alc), 0) / REPOST_RESULTS.length);
-    const leadsGained = REPOST_RESULTS.reduce((sum, item) => sum + item.after.lead, 0);
+    const avgGain = results.length ? Math.round(results.reduce((sum, item) => sum + percentChange(item.before.alc, item.after.alc), 0) / results.length) : 0;
+    const leadsGained = results.reduce((sum, item) => sum + item.after.lead, 0);
     return (
       <>
         {help('a agenda e os publicados', [
@@ -532,7 +764,7 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
         ])}
         <div className="qr-stats">
           <StatCard label="Agendados" value={queued.length + planned.length} hint={`${queued.length} reposts · ${planned.length} planejados`} tone="accent" />
-          <StatCard label="Publicados" value={REPOST_RESULTS.length + publishedNow.length} hint="reposts recentes" />
+          <StatCard label="Publicados" value={results.length + publishedNow.length} hint="reposts recentes" />
           <StatCard label="Alcance a mais" value={`${avgGain >= 0 ? '+' : ''}${avgGain}%`} hint="média repost × original" tone={avgGain >= 0 ? 'up' : 'down'} />
           <StatCard label="Leads dos reposts" value={leadsGained} hint="nos primeiros 7 dias" />
         </div>
@@ -563,7 +795,7 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
               <span className="qr-tile-info">{FORMAT_LABELS[item.format]} · os resultados aparecem em até 24 h</span>
             </div>
           ))}
-          {REPOST_RESULTS.map((item) => {
+          {results.map((item) => {
             const max = Math.max(item.before.alc, item.after.alc);
             return (
               <div key={item.id} className="qr-tile qr-tile-publicado">
@@ -647,7 +879,7 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
           ))}
           {rule('Horário de publicação', `Sempre o melhor horário do público, analisado do perfil conectado (${connection.handle}) e atualizado toda semana. Vale para reposts e para os conteúdos planejados.`, null, (
             <div className="qr-best-week">
-              {BEST_TIMES.map((times, index) => <div key={WEEKDAYS[index]}><small>{WEEKDAYS[index]}</small><b>{times[0]}</b><span>{times.slice(1).join(' · ')}</span></div>)}
+              {weekBest.map((times, index) => <div key={WEEKDAYS[index]}><small>{WEEKDAYS[index]}</small><b>{times[0]}</b><span>{times.slice(1).join(' · ')}</span></div>)}
             </div>
           ))}
           {rule('Temas bloqueados', 'Posts que falam desses assuntos nunca são sugeridos: promoções, avisos com data e assuntos que você não quer repetir.', 'Digite e aperte Enter para adicionar.', (
@@ -693,23 +925,62 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
         ])}
         <div className="qr-conns">
           <div className="qr-conn qr-conn-main">
-            <header><span className="qr-conn-icon">IG</span><div><h4>Instagram</h4><small>{connection.connected ? `Conta Business · ${connection.handle}` : 'Não conectado'}</small></div>
-              <span className={`qr-status ${connection.connected ? 'qr-status-publicado' : 'qr-status-recusado'}`}>{connection.connected ? 'conectado' : 'desconectado'}</span></header>
-            <ul><li>Posts, carrosséis e Reels com as mídias originais</li><li>Insights de cada post e do perfil</li><li>Melhores horários do público</li><li>Publicação após a sua aprovação</li></ul>
-            {canEdit && (connection.connected ? (
-              <button className="button" onClick={() => setConnection({ connected: false, handle: '' })} type="button">Desconectar</button>
+            <header>
+              {real && igAccount?.profilePictureUrl
+                ? <img alt="" className="qr-conn-avatar" referrerPolicy="no-referrer" src={igAccount.profilePictureUrl} />
+                : <span className="qr-conn-icon">IG</span>}
+              <div>
+                <h4>Instagram{connection.connected ? ` · ${connection.handle}` : ''}</h4>
+                <small>
+                  {real && igLoading ? 'Verificando conexão…'
+                    : real && igAccount ? [igAccount.name, igAccount.followers != null ? `${formatNumber(igAccount.followers)} seguidores` : '', igAccount.mediaCount != null ? `${igAccount.mediaCount} posts` : ''].filter(Boolean).join(' · ')
+                      : connection.connected ? `Conta Business · ${connection.handle}` : 'Não conectado'}
+                </small>
+              </div>
+              <span className={`qr-status ${connection.connected ? 'qr-status-publicado' : 'qr-status-recusado'}`}>{connection.connected ? 'conectado' : 'desconectado'}</span>
+            </header>
+            <ul><li>Posts, carrosséis e Reels com as mídias originais</li><li>Insights de cada post e do perfil</li><li>Melhores horários do público</li><li>Publicação após a sua aprovação (próxima etapa)</li></ul>
+            {real ? (
+              <>
+                {igConfigured === false && (
+                  <p className="qr-warn">O app do Instagram ainda não foi configurado no servidor. O administrador do sistema precisa cadastrar o INSTAGRAM_APP_ID e o INSTAGRAM_APP_SECRET no Supabase.</p>
+                )}
+                {igError && <p className="qr-warn">{igError}</p>}
+                {canEdit && !igLoading && (igAccount ? (
+                  <div className="qr-row">
+                    <button className="button" disabled={igInsightsLoading} onClick={() => void loadInsights(true)} type="button">{igInsightsLoading ? 'Atualizando…' : 'Atualizar dados'}</button>
+                    <button className="button" disabled={igBusy} onClick={() => void connectInstagram()} type="button">Reconectar</button>
+                    <button className="button" disabled={igBusy} onClick={() => void disconnect()} type="button">Desconectar</button>
+                  </div>
+                ) : (
+                  <button className="button button-primary qr-connect" disabled={igBusy || igConfigured === false} onClick={() => void connectInstagram()} type="button">
+                    {igBusy ? 'Abrindo o Instagram…' : 'Conectar com o Instagram'}
+                  </button>
+                ))}
+                {!canEdit && !igAccount && <p className="muted">Peça a um administrador ou programador da empresa para conectar o Instagram.</p>}
+                <p className="qr-note">
+                  Login oficial da Meta. Funciona com contas profissionais (Empresa ou Criador de conteúdo). O token de acesso fica guardado só no servidor e é renovado automaticamente.
+                  {igAccount?.tokenExpiresAt ? ` Conexão válida até ${new Date(igAccount.tokenExpiresAt).toLocaleDateString('pt-BR')}.` : ''}
+                </p>
+              </>
             ) : (
-              <form className="qr-row" onSubmit={(event) => {
-                event.preventDefault();
-                const value = new FormData(event.currentTarget).get('handle');
-                const handle = typeof value === 'string' && value.trim() ? `@${value.trim().replace(/^@/, '')}` : '';
-                if (handle) setConnection({ connected: true, handle });
-              }}>
-                <input className="qr-input" name="handle" placeholder="@perfil" aria-label="Perfil do Instagram" required />
-                <button className="button button-primary" type="submit">Conectar (teste)</button>
-              </form>
-            ))}
-            <p className="qr-note">Teste: a conexão é simulada e os dados são de exemplo. A conexão real usa o login oficial da Meta (conta Business ou Creator).</p>
+              <>
+                {canEdit && (connection.connected ? (
+                  <button className="button" onClick={() => void disconnect()} type="button">Desconectar</button>
+                ) : (
+                  <form className="qr-row" onSubmit={(event) => {
+                    event.preventDefault();
+                    const value = new FormData(event.currentTarget).get('handle');
+                    const handle = typeof value === 'string' && value.trim() ? `@${value.trim().replace(/^@/, '')}` : '';
+                    if (handle) setDemoConnection({ connected: true, handle });
+                  }}>
+                    <input className="qr-input" name="handle" placeholder="@perfil" aria-label="Perfil do Instagram" required />
+                    <button className="button button-primary" type="submit">Conectar (demonstração)</button>
+                  </form>
+                ))}
+                <p className="qr-note">Modo demonstração: a conexão é simulada e os dados são de exemplo.</p>
+              </>
+            )}
           </div>
           {sources.map(([title, subtitle, items]) => (
             <div key={title} className="qr-conn">
@@ -723,7 +994,7 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
   }
 
   /* ---------- Modais ---------- */
-  const modalItem = modal ? SUGGESTIONS.find((item) => item.id === modal.id) : undefined;
+  const modalItem = modal ? suggestions.find((item) => item.id === modal.id) : undefined;
   function renderModal() {
     if (!modal || !modalItem) return null;
     const item = modalItem;
@@ -741,13 +1012,15 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
           <div className="qr-caption"><small>Legenda</small>{captionOf(item)}</div>
           <label className="qr-option"><input type="radio" name="mode" value="schedule" defaultChecked /><span><b>Agendar para {dayLabel(item.day).toLowerCase()}, {timeOf(item)}</b><small>Melhor horário do perfil conectado</small></span></label>
           <label className="qr-option"><input type="radio" name="mode" value="now" /><span><b>Publicar agora</b><small>Vai para o feed em instantes</small></span></label>
-          <p className="qr-note">Teste: nada é publicado de verdade. Na versão final, este botão envia a mídia original e a nova legenda pela integração oficial da Meta.</p>
+          <p className="qr-note">{real
+            ? 'A publicação automática no Instagram é a próxima etapa: por enquanto a aprovação fica registrada aqui no Queue Repost.'
+            : 'Demonstração: nada é publicado de verdade.'}</p>
           <div className="qr-modal-footer"><button className="button" onClick={() => setModal(null)} type="button">Cancelar</button><button className="button button-primary" type="submit">Confirmar</button></div>
         </form>
       );
     } else if (modal.kind === 'edit') {
       const dayIso = isoDateOffset(item.day);
-      const options = Array.from(new Set([item.time, ...bestTimesFor(dayIso)]));
+      const options = Array.from(new Set([item.time, ...timesForDate(dayIso)]));
       body = (
         <form onSubmit={(event) => {
           event.preventDefault();
@@ -787,8 +1060,8 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
     );
   }
 
-  const needsConnection = !connection.connected && (tab === 'fila' || tab === 'resultados');
-  const pendingToday = SUGGESTIONS.filter((item) => item.day === 0 && !stateOf(item)).length;
+  const needsConnection = !(real && igLoading) && !connection.connected && (tab === 'fila' || tab === 'resultados');
+  const pendingToday = suggestions.filter((item) => item.day === 0 && !stateOf(item)).length;
 
   return (
     <section className="queue-repost" aria-label="Queue Repost">
@@ -808,7 +1081,7 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
           <h2>Queue Repost</h2>
           <p className="muted qr-lead">{connection.connected ? <>Conectado a <b>{connection.handle}</b> · {workspaceName}</> : <>Instagram não conectado · {workspaceName}</>}</p>
         </div>
-        <span className="qr-sample">Teste · dados de exemplo</span>
+        {real ? (igInsights && <span className="qr-sample qr-sample-live">Dados do Instagram · {new Date(igInsights.fetchedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>) : <span className="qr-sample">Demonstração · dados de exemplo</span>}
       </div>
       <nav className="qr-tabs" aria-label="Seções do Queue Repost">
         {TABS.map(([value, label]) => (
