@@ -55,13 +55,14 @@ import {
 import FunnelBadge from './components/FunnelBadge';
 
 type ViewMode = 'cards' | 'calendar' | 'table';
-type AppRoute = 'dashboard' | 'admin' | 'team' | 'profile';
+type AppRoute = 'dashboard' | 'admin' | 'team' | 'profile' | 'queue';
 const VIEW_AS_STORAGE_PREFIX = 'your-space:view-as:';
 const AdminDashboard = lazy(() => import('./components/AdminDashboard'));
 const ContentForm = lazy(() => import('./components/ContentForm'));
 const ReviewDecisionModal = lazy(() => import('./components/ReviewDecisionModal'));
 const UserProfilePage = lazy(() => import('./components/UserProfilePage'));
 const WorkspaceTeamDashboard = lazy(() => import('./components/WorkspaceTeamDashboard'));
+const QueueRepost = lazy(() => import('./components/QueueRepost'));
 
 const statusLabels = STATUS_LABELS;
 const statuses = STATUSES;
@@ -71,6 +72,7 @@ function getAppRoute(): AppRoute {
   if (searchParams.get('admin') === '1') return 'admin';
   if (searchParams.get('team') === '1') return 'team';
   if (searchParams.get('profile') === '1') return 'profile';
+  if (searchParams.get('queue') === '1') return 'queue';
   return 'dashboard';
 }
 
@@ -136,6 +138,7 @@ function App() {
   const adminView = route === 'admin';
   const teamView = route === 'team';
   const profileView = route === 'profile';
+  const queueView = route === 'queue';
   const [session, setSession] = useState<Session | null>(null);
   const [role, setRole] = useState<WorkspaceRole | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -843,6 +846,7 @@ function App() {
     url.searchParams.delete('admin');
     url.searchParams.delete('team');
     url.searchParams.delete('profile');
+    url.searchParams.delete('queue');
     if (nextRoute !== 'dashboard') url.searchParams.set(nextRoute, '1');
     window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
     setRoute(nextRoute);
@@ -1085,6 +1089,8 @@ function App() {
               canCreateWorkspace={!isWorkspaceAdmin || activeRole === 'administrador'}
               onChange={handleWorkspaceChange}
               onCreateWorkspace={handleCreateWorkspace}
+              onOpenQueueRepost={() => navigateToRoute(queueView ? 'dashboard' : 'queue')}
+              queueRepostActive={queueView}
             />
           )}
         </div>
@@ -1134,6 +1140,19 @@ function App() {
         </div>
       )}
 
+      {queueView ? (
+        <Suspense fallback={<p className="muted">Carregando o Queue Repost…</p>}>
+          <QueueRepost
+            demoMode={demoMode}
+            workspaceId={activeWorkspace?.id || 'demo-workspace'}
+            workspaceName={activeWorkspace ? getWorkspaceDisplayName(activeWorkspace) : 'Space Social'}
+            contents={contents}
+            canEdit={!isReviewer}
+            onOpenPlanning={() => navigateToRoute('dashboard')}
+          />
+        </Suspense>
+      ) : (
+        <>
       <section className="toolbar">
         <div>
           <p className="eyebrow">PLANEJAMENTO EDITORIAL</p>
@@ -1332,6 +1351,8 @@ function App() {
             })}
           </div>
         </section>
+      )}
+        </>
       )}
 
       {formOpen && !isReviewer && (
