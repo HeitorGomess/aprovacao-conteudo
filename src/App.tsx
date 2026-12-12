@@ -1080,7 +1080,7 @@ function App() {
     <main className="page-shell">
       <header className="topbar">
         <div className="workspace-header-main">
-          <BrandLockup />
+          <BrandLockup onHome={() => navigateToRoute('dashboard')} />
           {activeWorkspace && (
             <WorkspaceSwitcher
               workspaces={workspaces}
