@@ -97,6 +97,16 @@ function Track({ value, max, tone = 'ink' }: { value: number; max: number; tone?
   return <span className={`qr-track qr-track-${tone}`}><i style={{ width: `${width}%` }} /></span>;
 }
 
+function StatCard({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: string; tone?: 'accent' | 'warn' | 'up' | 'down' }) {
+  return (
+    <div className={`qr-stat${tone ? ` qr-stat-${tone}` : ''}`}>
+      <small>{label}</small>
+      <b>{value}</b>
+      {hint && <span className="qr-stat-hint">{hint}</span>}
+    </div>
+  );
+}
+
 interface QueueRepostProps {
   demoMode: boolean;
   workspaceId: string;
@@ -198,121 +208,120 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
     const open = list.filter((item) => !stateOf(item));
     const visible = open.filter((item) => (!formatFilter || item.format === formatFilter) && (!funnelFilter || item.funnel === funnelFilter));
     const done = list.filter((item) => stateOf(item));
+    const approved = list.filter((item) => stateOf(item) === 'agendado' || stateOf(item) === 'publicado').length;
+    const rejected = list.filter((item) => stateOf(item) === 'recusado').length;
     const count = (stage: FunnelStage) => list.filter((item) => item.funnel === stage).length;
+    const times = bestTimesFor(isoDateOffset(day));
     return (
       <>
         {help('a fila do dia', [
           <>Todo dia o Queue Repost separa <b>5 conteúdos antigos</b> do perfil conectado (carrosséis, Reels e posts) que merecem voltar ao feed, com nota e o motivo.</>,
           'Cada sugestão tem uma etapa do funil: topo (atrai e engaja), meio (educa e gera confiança) e fundo (converte em lead e venda).',
-          'Os insights do post original aparecem logo abaixo do título. Filtre por formato ou etapa do funil.',
           <><b>Aprovar</b> agenda no melhor horário do perfil conectado ou publica agora. <b>Editar</b> muda legenda e horário. <b>Recusar</b> pede um motivo, que ensina o sistema.</>,
         ])}
         <div className="qr-row qr-row-between">
-          <div className="qr-chips" role="group" aria-label="Filtrar por formato">
-            {([['', 'Todos'], ['carrossel', 'Carrosséis'], ['reels', 'Reels'], ['post', 'Posts']] as Array<[RepostFormat | '', string]>).map(([value, label]) => (
-              <button key={label} aria-pressed={formatFilter === value} className="qr-chip" onClick={() => setFormatFilter(value)} type="button">
-                {label} <em>{open.filter((item) => !value || item.format === value).length}</em>
-              </button>
-            ))}
-            <span className="qr-sep" aria-hidden="true" />
-            {FUNNEL_STAGES.map((stage) => (
-              <button key={stage.value} aria-pressed={funnelFilter === stage.value} className={`qr-chip funnel-${stage.value}`} onClick={() => setFunnelFilter(funnelFilter === stage.value ? '' : stage.value)} type="button">
-                <i className="qr-dot" />{stage.short} <em>{open.filter((item) => item.funnel === stage.value).length}</em>
-              </button>
-            ))}
-          </div>
+          <h3 className="qr-section-title">{DAY_NAMES[day + 1]}</h3>
           <div className="view-switch" aria-label="Dia">
             {[-1, 0, 1].map((offset) => (
               <button key={offset} aria-pressed={day === offset} onClick={() => setDay(offset)} type="button">{DAY_NAMES[offset + 1]}</button>
             ))}
           </div>
         </div>
-        <div className="qr-grid">
-          <div>
-            {visible.map((item) => (
-              <article key={item.id} className={`qr-card funnel-${item.funnel}`}>
-                <Thumb item={item} />
-                <div className="qr-card-body">
-                  <div className="qr-card-head">
-                    <div>
-                      <div className="qr-tags"><FunnelBadge stage={item.funnel} />{item.tags.map((tag) => <span key={tag} className="qr-tag">{tag}</span>)}</div>
-                      <h3>“{item.title}”</h3>
-                    </div>
-                    <div className="qr-score"><span>{item.score}</span><small>Score</small></div>
-                  </div>
-                  <div className="qr-insights">
-                    {(item.format === 'reels'
-                      ? [[formatNumber(item.reach), 'reproduções'], [item.retention, 'retenção média'], [formatNumber(item.saves), 'salvamentos'], [String(item.dms ?? 0), 'DMs recebidas']]
-                      : [[formatNumber(item.reach), 'alcance'], [formatNumber(item.saves), 'salvamentos'], [formatNumber(item.shares ?? 0), 'compartilh.'], [item.engagement, 'engajamento']]
-                    ).map(([value, label]) => <div key={label}><b>{value}</b><small>{label}</small></div>)}
-                    <div className="qr-insight-lead"><b>{item.leads}</b><small>leads{item.sales ? ` · ${item.sales} venda${item.sales > 1 ? 's' : ''}` : ''}</small></div>
-                  </div>
+        <div className="qr-stats">
+          <StatCard label="Para decidir" value={open.length} hint={`de ${list.length} sugestões do dia`} tone="accent" />
+          <StatCard label="Aprovados" value={approved} hint="agendados ou publicados" />
+          <StatCard label="Recusados" value={rejected} hint="o motivo ensina o sistema" />
+          <div className="qr-stat">
+            <small>Melhores horários</small>
+            <div className="qr-times">{times.map((time) => <span key={time}>{time}</span>)}</div>
+            <span className="qr-stat-hint">do perfil {connection.handle}</span>
+          </div>
+          <div className="qr-stat">
+            <small>Mix do funil</small>
+            <div className="qr-mix">{FUNNEL_STAGES.map((stage) => <i key={stage.value} className={`funnel-${stage.value}`} style={{ flexGrow: count(stage.value) }} />)}</div>
+            <div className="qr-mix-legend">
+              {FUNNEL_STAGES.map((stage) => <span key={stage.value} className={`funnel-${stage.value}`}><i className="qr-dot" />{stage.short} <b>{count(stage.value)}</b></span>)}
+            </div>
+          </div>
+        </div>
+        <div className="qr-chips" role="group" aria-label="Filtrar">
+          {([['', 'Todos'], ['carrossel', 'Carrosséis'], ['reels', 'Reels'], ['post', 'Posts']] as Array<[RepostFormat | '', string]>).map(([value, label]) => (
+            <button key={label} aria-pressed={formatFilter === value} className="qr-chip" onClick={() => setFormatFilter(value)} type="button">
+              {label} <em>{open.filter((item) => !value || item.format === value).length}</em>
+            </button>
+          ))}
+          <span className="qr-sep" aria-hidden="true" />
+          {FUNNEL_STAGES.map((stage) => (
+            <button key={stage.value} aria-pressed={funnelFilter === stage.value} className={`qr-chip funnel-${stage.value}`} onClick={() => setFunnelFilter(funnelFilter === stage.value ? '' : stage.value)} type="button">
+              <i className="qr-dot" />{stage.short} <em>{open.filter((item) => item.funnel === stage.value).length}</em>
+            </button>
+          ))}
+        </div>
+        <div className="qr-card-grid">
+          {visible.map((item) => (
+            <article key={item.id} className={`qr-card funnel-${item.funnel}`}>
+              <Thumb item={item} />
+              <div className="qr-card-body">
+                <div className="qr-card-head">
+                  <div className="qr-tags"><FunnelBadge stage={item.funnel} />{item.tags.slice(0, 1).map((tag) => <span key={tag} className="qr-tag">{tag}</span>)}</div>
+                  <div className="qr-score" title="Nota do Queue Repost"><span>{item.score}</span><small>Score</small></div>
+                </div>
+                <h3>“{item.title}”</h3>
+                <div className="qr-insights">
+                  {(item.format === 'reels'
+                    ? [[formatNumber(item.reach), 'reproduções'], [item.retention, 'retenção'], [formatNumber(item.saves), 'salvamentos'], [String(item.dms ?? 0), 'DMs']]
+                    : [[formatNumber(item.reach), 'alcance'], [formatNumber(item.saves), 'salvamentos'], [formatNumber(item.shares ?? 0), 'compartilh.'], [item.engagement, 'engajamento']]
+                  ).map(([value, label]) => <div key={label}><b>{value}</b><small>{label}</small></div>)}
+                  <div className="qr-insight-lead"><b>{item.leads}</b><small>leads{item.sales ? ` · ${item.sales} venda${item.sales > 1 ? 's' : ''}` : ''}</small></div>
+                </div>
+                <p className="qr-why"><b>Por que agora:</b> {item.why}</p>
+                <details className="qr-more">
+                  <summary>Legenda sugerida e origem dos leads</summary>
+                  <div className="qr-caption"><small>{item.format === 'reels' ? 'Nova legenda + capa' : 'Nova legenda'}{edits[item.id] ? ' · editada' : ''}</small>{captionOf(item)}</div>
                   <div className="qr-sources">
-                    <b>Origem dos leads:</b>
                     {(Object.entries(item.sources) as Array<[LeadSource, number]>).map(([source, value]) => (
                       <span key={source} className="qr-source">{SOURCE_LABELS[source]} · {value}</span>
                     ))}
                   </div>
-                  <p className="qr-why"><b>Por que agora:</b> {item.why}</p>
-                  <div className="qr-caption"><small>{item.format === 'reels' ? 'Nova legenda + capa sugeridas' : 'Nova legenda sugerida'}{edits[item.id] ? ' · editada' : ''}</small>{captionOf(item)}</div>
-                  <div className="qr-actions">
-                    {canEdit ? (
-                      <>
-                        <button className="button button-primary" onClick={() => setModal({ kind: 'approve', id: item.id })} type="button">✓ Aprovar e publicar no Instagram</button>
-                        <button className="button" onClick={() => setModal({ kind: 'edit', id: item.id })} type="button">Editar</button>
-                        <button className="button" onClick={() => setModal({ kind: 'reject', id: item.id })} type="button">Recusar</button>
-                      </>
-                    ) : <span className="muted">Somente administradores e programadores aprovam reposts.</span>}
-                    <span className="qr-when">{dayLabel(item.day)}, <b>{timeOf(item)}</b> · melhor horário</span>
-                  </div>
+                </details>
+                <div className="qr-when-big"><small>Vai sair</small><b>{dayLabel(item.day)}, {timeOf(item)}</b><span>melhor horário</span></div>
+                <div className="qr-actions">
+                  {canEdit ? (
+                    <>
+                      <button className="button button-primary qr-approve" onClick={() => setModal({ kind: 'approve', id: item.id })} type="button">✓ Aprovar e publicar</button>
+                      <button className="button" onClick={() => setModal({ kind: 'edit', id: item.id })} type="button">Editar</button>
+                      <button className="button" onClick={() => setModal({ kind: 'reject', id: item.id })} type="button">Recusar</button>
+                    </>
+                  ) : <span className="muted">Somente administradores e programadores aprovam reposts.</span>}
                 </div>
-              </article>
-            ))}
-            {!visible.length && open.length > 0 && <div className="qr-empty"><p className="muted">Nenhuma sugestão com esse filtro.</p></div>}
-            {!open.length && day >= 0 && <div className="qr-empty"><strong>Tudo decidido para este dia.</strong></div>}
-            {done.length > 0 && (
-              <>
-                <h3 className="qr-subtitle">Decididos neste dia</h3>
-                {done.map((item) => {
-                  const state = stateOf(item);
-                  const decision = decisions[item.id] ?? item.decided;
-                  const info = state === 'recusado'
-                    ? `motivo: ${decision?.reason}`
-                    : state === 'agendado' ? `agendado para ${dayLabel(item.day).toLowerCase()}, ${decision?.at || timeOf(item)}` : `publicado ${decision?.at}`;
-                  return (
-                    <div key={item.id} className="qr-decided">
-                      <Thumb item={item} small />
-                      <div><b>{item.title}</b><small>{FORMAT_LABELS[item.format]} · {info}</small></div>
-                      <FunnelBadge stage={item.funnel} />
-                      <span className={`qr-status qr-status-${state}`}>{state}</span>
-                      {decisions[item.id] && <button className="button" onClick={() => undoDecision(item.id)} type="button">Desfazer</button>}
-                    </div>
-                  );
-                })}
-              </>
-            )}
-          </div>
-          <aside className="qr-side">
-            <div className="qr-box">
-              <h4>Progresso do dia</h4>
-              <small>{list.length - open.length} de {list.length} decididos</small>
-              <Track value={list.length - open.length} max={list.length} tone="accent" />
-            </div>
-            <div className="qr-box">
-              <h4>Mix do funil do dia</h4>
-              <small>{list.length} sugestões, equilibradas pelas suas regras</small>
-              <div className="qr-mix">{FUNNEL_STAGES.map((stage) => <i key={stage.value} className={`funnel-${stage.value}`} style={{ flexGrow: count(stage.value) }} />)}</div>
-              {FUNNEL_STAGES.map((stage) => (
-                <div key={stage.value} className={`qr-legend funnel-${stage.value}`}><i className="qr-dot" />{stage.label}<small>{stage.hint}</small><b>{count(stage.value)}</b></div>
-              ))}
-            </div>
-            <div className="qr-box">
-              <h4>Melhores horários de hoje</h4>
-              <small>Analisados do perfil {connection.handle}</small>
-              <div className="qr-times">{bestTimesFor(today).map((time) => <span key={time}>{time}</span>)}</div>
-            </div>
-          </aside>
+              </div>
+            </article>
+          ))}
         </div>
+        {!visible.length && open.length > 0 && <div className="qr-empty"><p className="muted">Nenhuma sugestão com esse filtro.</p></div>}
+        {!open.length && day >= 0 && <div className="qr-empty"><strong>Tudo decidido para este dia.</strong></div>}
+        {done.length > 0 && (
+          <>
+            <h3 className="qr-subtitle">Decididos neste dia</h3>
+            <div className="qr-tile-grid">
+              {done.map((item) => {
+                const state = stateOf(item) as Decision['state'];
+                const decision = decisions[item.id] ?? item.decided;
+                const info = state === 'recusado'
+                  ? decision?.reason
+                  : state === 'agendado' ? `${dayLabel(item.day)}, ${decision?.at || timeOf(item)}` : `Publicado ${decision?.at}`;
+                return (
+                  <div key={item.id} className={`qr-tile qr-tile-${state}`}>
+                    <div className="qr-tile-head"><span className={`qr-status qr-status-${state}`}>{state}</span><FunnelBadge stage={item.funnel} /></div>
+                    <b className="qr-tile-title">{item.title}</b>
+                    <span className="qr-tile-info">{FORMAT_LABELS[item.format]} · {info}</span>
+                    {decisions[item.id] && <button className="button" onClick={() => undoDecision(item.id)} type="button">Desfazer</button>}
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
       </>
     );
   }
@@ -321,20 +330,23 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
   function renderSchedule() {
     const instagram = plannable.filter(isInstagram);
     const others = plannable.filter((content) => !isInstagram(content));
+    const done = instagram.filter((content) => scheduled[content.id]).length;
     return (
       <>
         {help('programar os planejados', [
-          <>Lista os conteúdos <b>aprovados</b> no planejamento de {workspaceName} com data de hoje em diante.</>,
-          'Cada um recebe automaticamente os melhores horários do dia da semana em que vai sair, analisados do perfil conectado.',
-          'Escolha o horário e clique em Programar, ou programe todos de uma vez no primeiro horário sugerido.',
-          'Conteúdos de outros canais aparecem separados: o Queue Repost publica só no Instagram.',
+          <>Mostra os conteúdos <b>aprovados</b> no planejamento de {workspaceName}, de hoje em diante.</>,
+          'Cada card já traz os 3 melhores horários do dia em que o conteúdo vai sair, analisados do perfil conectado.',
+          'Escolha o horário no card ou programe todos de uma vez no melhor horário.',
         ])}
-        <div className="qr-row qr-row-between">
-          <p className="muted">{instagram.length} conteúdo(s) aprovado(s) para o Instagram · {instagram.filter((content) => scheduled[content.id]).length} programado(s)</p>
-          <div className="qr-row">
-            <button className="button" onClick={onOpenPlanning} type="button">Abrir planejamento</button>
-            {canEdit && instagram.length > 0 && <button className="button button-primary" onClick={scheduleAll} type="button">Programar todos no melhor horário</button>}
-          </div>
+        <div className="qr-stats">
+          <StatCard label="Aprovados para o Instagram" value={instagram.length} hint="de hoje em diante" />
+          <StatCard label="Programados" value={done} hint="com horário definido" tone="accent" />
+          <StatCard label="Faltam programar" value={instagram.length - done} hint={instagram.length - done ? 'escolha o horário no card' : 'tudo programado ✓'} tone={instagram.length - done ? 'warn' : undefined} />
+          <StatCard label="Outros canais" value={others.length} hint="não programados aqui" />
+        </div>
+        <div className="qr-row qr-row-end">
+          <button className="button" onClick={onOpenPlanning} type="button">Abrir planejamento</button>
+          {canEdit && instagram.length - done > 0 && <button className="button button-primary" onClick={scheduleAll} type="button">Programar todos no melhor horário</button>}
         </div>
         {!instagram.length && (
           <div className="qr-empty">
@@ -342,41 +354,33 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
             <p className="muted">Quando um conteúdo do planejamento for aprovado, ele aparece aqui para ser programado.</p>
           </div>
         )}
-        <div className="qr-plan-list">
+        <div className="qr-tile-grid qr-tile-grid-wide">
           {instagram.map((content) => {
             const times = bestTimesFor(content.date);
             const current = scheduled[content.id];
             const date = new Date(`${content.date}T12:00:00`);
             return (
-              <div key={content.id} className="qr-plan">
-                <div className="qr-plan-date"><b>{date.getDate()}</b><small>{date.toLocaleDateString('pt-BR', { month: 'short' })}</small><small>{WEEKDAYS[date.getDay()]}</small></div>
-                <div className="qr-plan-main">
-                  <div className="qr-tags"><FunnelBadge stage={content.funnelStage} /><span className="qr-tag">{[getChannelLabel(content.channel), content.format].filter(Boolean).join(' · ') || 'Conteúdo'}</span></div>
-                  <b>{content.title}</b>
-                  {content.caption && <small className="muted">{content.caption}</small>}
+              <div key={content.id} className={`qr-tile qr-plan-tile ${current ? 'qr-tile-agendado' : 'qr-tile-pending'}`}>
+                <div className="qr-tile-head">
+                  <div className="qr-date-big"><b>{date.getDate()}</b><span>{date.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}<small>{WEEKDAYS[date.getDay()]}</small></span></div>
+                  <span className={`qr-status ${current ? 'qr-status-agendado' : 'qr-status-pendente'}`}>{current ? `Programado · ${current.time}` : 'Sem horário'}</span>
                 </div>
+                <div className="qr-tags"><FunnelBadge stage={content.funnelStage} /><span className="qr-tag">{[getChannelLabel(content.channel), content.format].filter(Boolean).join(' · ') || 'Conteúdo'}</span></div>
+                <b className="qr-tile-title">{content.title}</b>
+                {content.caption && <span className="qr-tile-info qr-clamp">{content.caption}</span>}
                 <div className="qr-plan-times" role="group" aria-label={`Horários para ${content.title}`}>
-                  {times.map((time, index) => (
-                    <button
-                      key={time}
-                      aria-pressed={current?.time === time}
-                      className="qr-chip"
-                      disabled={!canEdit}
-                      onClick={() => scheduleContent(content, time)}
-                      type="button"
-                    >
-                      {time}{index === 0 ? ' · melhor' : ''}
-                    </button>
-                  ))}
+                  <small>Melhores horários de {WEEKDAYS[date.getDay()].toLowerCase()}</small>
+                  <div>
+                    {times.map((time, index) => (
+                      <button key={time} aria-pressed={current?.time === time} className="qr-chip" disabled={!canEdit} onClick={() => scheduleContent(content, time)} type="button">
+                        {time}{index === 0 ? ' ★' : ''}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="qr-plan-state">
-                  {current ? (
-                    <>
-                      <span className="qr-status qr-status-agendado">Programado {current.time}</span>
-                      {canEdit && <button className="button" onClick={() => { const next = { ...scheduled }; delete next[content.id]; setScheduled(next); }} type="button">Cancelar</button>}
-                    </>
-                  ) : canEdit && <button className="button button-primary" onClick={() => scheduleContent(content, times[0])} type="button">Programar {times[0]}</button>}
-                </div>
+                {canEdit && (current ? (
+                  <button className="button" onClick={() => { const next = { ...scheduled }; delete next[content.id]; setScheduled(next); }} type="button">Cancelar programação</button>
+                ) : <button className="button button-primary" onClick={() => scheduleContent(content, times[0])} type="button">Programar às {times[0]}</button>)}
               </div>
             );
           })}
@@ -384,9 +388,15 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
         {others.length > 0 && (
           <>
             <h3 className="qr-subtitle">Outros canais (não programados pelo Queue Repost)</h3>
-            {others.map((content) => (
-              <div key={content.id} className="qr-decided"><div><b>{content.title}</b><small>{getChannelLabel(content.channel)} · {new Date(`${content.date}T12:00:00`).toLocaleDateString('pt-BR')}</small></div></div>
-            ))}
+            <div className="qr-tile-grid">
+              {others.map((content) => (
+                <div key={content.id} className="qr-tile qr-tile-muted">
+                  <span className="qr-tag">{getChannelLabel(content.channel)}</span>
+                  <b className="qr-tile-title">{content.title}</b>
+                  <span className="qr-tile-info">{new Date(`${content.date}T12:00:00`).toLocaleDateString('pt-BR')}</span>
+                </div>
+              ))}
+            </div>
           </>
         )}
       </>
@@ -509,48 +519,67 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
 
   /* ---------- Agenda e publicados ---------- */
   function renderAgenda() {
-    const queued = SUGGESTIONS.filter((item) => decisions[item.id] && decisions[item.id].state !== 'recusado');
+    const queued = SUGGESTIONS.filter((item) => decisions[item.id] && decisions[item.id].state === 'agendado');
+    const publishedNow = SUGGESTIONS.filter((item) => decisions[item.id]?.state === 'publicado');
     const planned = plannable.filter((content) => scheduled[content.id]);
+    const avgGain = Math.round(REPOST_RESULTS.reduce((sum, item) => sum + percentChange(item.before.alc, item.after.alc), 0) / REPOST_RESULTS.length);
+    const leadsGained = REPOST_RESULTS.reduce((sum, item) => sum + item.after.lead, 0);
     return (
       <>
         {help('a agenda e os publicados', [
           'Junta tudo o que vai sair no Instagram: reposts aprovados na fila e conteúdos planejados que você programou.',
-          'Os reposts já publicados mostram o alcance do repost contra o original. A análise completa fica em Resultados.',
+          'Os reposts publicados mostram, em destaque, quanto o repost alcançou a mais que o original.',
         ])}
-        <h3 className="qr-subtitle">Próximas publicações</h3>
+        <div className="qr-stats">
+          <StatCard label="Agendados" value={queued.length + planned.length} hint={`${queued.length} reposts · ${planned.length} planejados`} tone="accent" />
+          <StatCard label="Publicados" value={REPOST_RESULTS.length + publishedNow.length} hint="reposts recentes" />
+          <StatCard label="Alcance a mais" value={`${avgGain >= 0 ? '+' : ''}${avgGain}%`} hint="média repost × original" tone={avgGain >= 0 ? 'up' : 'down'} />
+          <StatCard label="Leads dos reposts" value={leadsGained} hint="nos primeiros 7 dias" />
+        </div>
+        <h3 className="qr-section-title">Agendados</h3>
         {!queued.length && !planned.length && <div className="qr-empty"><p className="muted">Nada agendado ainda. Aprove sugestões na Fila do dia ou programe conteúdos planejados.</p></div>}
-        {queued.map((item) => (
-          <div key={item.id} className="qr-decided">
-            <Thumb item={item} small />
-            <div><b>{item.title}</b><small>Repost · {FORMAT_LABELS[item.format]} · {dayLabel(item.day)}, {decisions[item.id].state === 'publicado' ? 'publicado agora há pouco' : timeOf(item)}</small></div>
-            <FunnelBadge stage={item.funnel} />
-            <span className={`qr-status qr-status-${decisions[item.id].state}`}>{decisions[item.id].state}</span>
-          </div>
-        ))}
-        {planned.map((content) => (
-          <div key={content.id} className="qr-decided">
-            <span className="qr-mini qr-tone-3" aria-hidden="true" />
-            <div><b>{content.title}</b><small>Planejado · {content.format || 'Conteúdo'} · {new Date(`${content.date}T12:00:00`).toLocaleDateString('pt-BR')}, {scheduled[content.id].time}</small></div>
-            <FunnelBadge stage={content.funnelStage} />
-            <span className="qr-status qr-status-agendado">agendado</span>
-          </div>
-        ))}
-        <h3 className="qr-subtitle">Reposts publicados</h3>
-        {REPOST_RESULTS.map((item) => {
-          const max = Math.max(item.before.alc, item.after.alc);
-          return (
-            <div key={item.id} className="qr-pub">
-              <Thumb item={item} small />
-              <div className="qr-pub-title"><b>{item.title}</b><small>{FORMAT_LABELS[item.format]} · {item.date}</small><div className="qr-tags"><FunnelBadge stage={item.funnel} /><Delta before={item.before.alc} after={item.after.alc} /></div></div>
-              <div className="qr-pub-cmp">
-                <small>Original</small><Track value={item.before.alc} max={max} tone="soft" /><small>{formatNumber(item.before.alc)}</small>
-                <small>Repost</small><Track value={item.after.alc} max={max} tone="accent" /><small>{formatNumber(item.after.alc)}</small>
-                <small>Leads</small><span>{item.before.lead} → <b>{item.after.lead}</b></span><span />
-              </div>
-              <button className="button" onClick={() => { setSelectedResult(item.id); setTab('resultados'); }} type="button">Antes × depois</button>
+        <div className="qr-tile-grid">
+          {queued.map((item) => (
+            <div key={item.id} className="qr-tile qr-tile-agendado">
+              <div className="qr-tile-head"><span className="qr-when-chip">{dayLabel(item.day)} · <b>{timeOf(item)}</b></span><span className="qr-status qr-status-agendado">Repost</span></div>
+              <b className="qr-tile-title">{item.title}</b>
+              <div className="qr-tags"><FunnelBadge stage={item.funnel} /><span className="qr-tag">{FORMAT_LABELS[item.format]}</span></div>
             </div>
-          );
-        })}
+          ))}
+          {planned.map((content) => (
+            <div key={content.id} className="qr-tile qr-tile-agendado">
+              <div className="qr-tile-head"><span className="qr-when-chip">{new Date(`${content.date}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })} · <b>{scheduled[content.id].time}</b></span><span className="qr-status qr-status-planejado">Planejado</span></div>
+              <b className="qr-tile-title">{content.title}</b>
+              <div className="qr-tags"><FunnelBadge stage={content.funnelStage} /><span className="qr-tag">{content.format || 'Conteúdo'}</span></div>
+            </div>
+          ))}
+        </div>
+        <h3 className="qr-section-title">Publicados</h3>
+        <div className="qr-tile-grid">
+          {publishedNow.map((item) => (
+            <div key={item.id} className="qr-tile qr-tile-publicado">
+              <div className="qr-tile-head"><span className="qr-status qr-status-publicado">Publicado agora</span><FunnelBadge stage={item.funnel} /></div>
+              <b className="qr-tile-title">{item.title}</b>
+              <span className="qr-tile-info">{FORMAT_LABELS[item.format]} · os resultados aparecem em até 24 h</span>
+            </div>
+          ))}
+          {REPOST_RESULTS.map((item) => {
+            const max = Math.max(item.before.alc, item.after.alc);
+            return (
+              <div key={item.id} className="qr-tile qr-tile-publicado">
+                <div className="qr-tile-head"><span className="qr-status qr-status-publicado">Publicado · {item.date}</span><FunnelBadge stage={item.funnel} /></div>
+                <b className="qr-tile-title">{item.title}</b>
+                <div className="qr-gain"><Delta before={item.before.alc} after={item.after.alc} large /><small>de alcance vs original</small></div>
+                <div className="qr-pub-cmp">
+                  <small>Original</small><Track value={item.before.alc} max={max} tone="soft" /><small>{formatNumber(item.before.alc)}</small>
+                  <small>Repost</small><Track value={item.after.alc} max={max} tone="accent" /><b>{formatNumber(item.after.alc)}</b>
+                </div>
+                <span className="qr-tile-info">{FORMAT_LABELS[item.format]} · leads {item.before.lead} → <b>{item.after.lead}</b></span>
+                <button className="button" onClick={() => { setSelectedResult(item.id); setTab('resultados'); }} type="button">Ver antes × depois</button>
+              </div>
+            );
+          })}
+        </div>
       </>
     );
   }
