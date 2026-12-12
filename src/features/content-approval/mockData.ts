@@ -125,5 +125,27 @@ export function createMockContents(): Content[] {
       'Apresentar a equipe e explicar como funciona o primeiro atendimento.',
       'Definir data de gravação.',
     ),
+    createContent(
+      'demo-9',
+      'Três sinais de que é hora de revisar o fluxo de caixa',
+      1,
+      'Instagram',
+      'Carrossel',
+      'aprovado',
+      'Atrasos frequentes, sobra de estoque e falta de reserva: veja o que cada sinal indica.',
+      '',
+      'meio',
+    ),
+    createContent(
+      'demo-10',
+      'Agende uma conversa com o nosso time',
+      3,
+      'Instagram',
+      'Reels',
+      'aprovado',
+      'Em 15 minutos mostramos como organizar a rotina financeira da sua empresa.',
+      '',
+      'fundo',
+    ),
   ];
 }

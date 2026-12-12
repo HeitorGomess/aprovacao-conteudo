@@ -25,6 +25,9 @@ interface WorkspaceSwitcherProps {
   onChange: (workspaceId: string) => void;
   onCreateWorkspace: (name: string) => Promise<void>;
   onManageTeam?: () => void;
+  /** Opens the Queue Repost page; the button sits right after "+ Nova empresa". */
+  onOpenQueueRepost?: () => void;
+  queueRepostActive?: boolean;
 }
 
 export default function WorkspaceSwitcher({
@@ -35,6 +38,8 @@ export default function WorkspaceSwitcher({
   onChange,
   onCreateWorkspace,
   onManageTeam,
+  onOpenQueueRepost,
+  queueRepostActive = false,
 }: WorkspaceSwitcherProps) {
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
@@ -83,6 +88,16 @@ export default function WorkspaceSwitcher({
             setCreateOpen(true);
           }} type="button">
             + Nova empresa
+          </button>
+        )}
+        {onOpenQueueRepost && (
+          <button
+            aria-pressed={queueRepostActive}
+            className="button queue-repost-button"
+            onClick={onOpenQueueRepost}
+            type="button"
+          >
+            Queue Repost
           </button>
         )}
       </div>
