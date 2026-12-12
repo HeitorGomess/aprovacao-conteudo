@@ -320,7 +320,7 @@ export default function WorkspaceTeamDashboard({
     <main className="page-shell">
       <header className="topbar workspace-admin-topbar">
         <div className="workspace-admin-brand">
-          <BrandLockup />
+          <BrandLockup onHome={onOpenPanel} />
           <WorkspaceSwitcher
             workspaces={workspaces}
             activeWorkspaceId={activeWorkspaceId}

@@ -116,7 +116,7 @@ export default function AdminDashboard({ demoMode, onBack, onExitDemo }: AdminDa
   return (
     <main className="page-shell">
       <header className="topbar">
-        <BrandLockup />
+        <BrandLockup onHome={onBack} />
         <div className="user-menu">
           <ThemeToggle />
           <button className="button" onClick={onBack} type="button">Voltar ao painel</button>

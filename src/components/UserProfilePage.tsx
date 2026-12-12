@@ -139,7 +139,7 @@ export default function UserProfilePage({
     <main className="page-shell">
       <header className="topbar">
         <div className="workspace-header-main">
-          <BrandLockup />
+          <BrandLockup onHome={onOpenPanel} />
           {workspaces.length > 0 && activeWorkspaceId && (
             <WorkspaceSwitcher
               workspaces={workspaces}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import FunnelBadge from './FunnelBadge';
+import { getHomeHref } from './BrandLockup';
 import { FUNNEL_STAGES, type Content, type FunnelStage } from '../features/content-approval/types';
 import { getChannelLabel } from '../features/content-approval/contentLabels';
 import {
@@ -762,6 +763,16 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
 
   return (
     <section className="queue-repost" aria-label="Queue Repost">
+      <nav className="breadcrumb" aria-label="Você está em">
+        <a href={getHomeHref()} onClick={(event) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          onOpenPlanning();
+          window.scrollTo({ top: 0 });
+        }}>← Início</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">Queue Repost</span>
+      </nav>
       <div className="toolbar">
         <div>
           <p className="eyebrow">RECICLAGEM E PROGRAMAÇÃO DE CONTEÚDO</p>
