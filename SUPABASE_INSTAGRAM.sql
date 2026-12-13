@@ -73,3 +73,7 @@ revoke all on public.instagram_cache from anon, authenticated;
 -- Regra das conexões: cada empresa (workspace) tem as próprias redes sociais, usadas por todas as ferramentas dela,
 -- e uma mesma conta do Instagram só pode estar conectada a uma empresa.
 create unique index if not exists instagram_accounts_ig_user_id_key on public.instagram_accounts (ig_user_id) where ig_user_id <> '';
+
+-- ID da pessoa no app (app-scoped), usado pela Meta nos pedidos de exclusão de dados.
+alter table public.instagram_accounts add column if not exists ig_app_user_id text;
+create index if not exists instagram_accounts_ig_app_user_id_idx on public.instagram_accounts (ig_app_user_id);

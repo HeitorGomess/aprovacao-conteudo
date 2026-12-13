@@ -8,6 +8,7 @@ import DeleteArchivedWorkspaceDialog from './DeleteArchivedWorkspaceDialog';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 import WorkspaceConnections from './WorkspaceConnections';
 import type { WorkspaceInstagram } from '../features/connections/useWorkspaceInstagram';
+import type { WorkspaceFacebook } from '../features/connections/useWorkspaceFacebook';
 import {
   addWorkspaceMember,
   listWorkspaceMembers,
@@ -46,6 +47,7 @@ interface WorkspaceTeamDashboardProps {
   section?: 'team' | 'connections';
   onOpenSection?: (section: 'team' | 'connections') => void;
   instagram?: WorkspaceInstagram;
+  facebook?: WorkspaceFacebook;
   onOpenQueueRepost?: () => void;
 }
 
@@ -109,6 +111,7 @@ export default function WorkspaceTeamDashboard({
   section = 'team',
   onOpenSection,
   instagram,
+  facebook,
   onOpenQueueRepost,
 }: WorkspaceTeamDashboardProps) {
   const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId);
@@ -386,7 +389,7 @@ export default function WorkspaceTeamDashboard({
       )}
 
       {section === 'connections' && instagram ? (
-        <WorkspaceConnections workspaceName={workspaceName} instagram={instagram} canManage={canManage} embedded onOpenQueueRepost={onOpenQueueRepost} />
+        <WorkspaceConnections workspaceName={workspaceName} instagram={instagram} facebook={facebook} canManage={canManage} embedded onOpenQueueRepost={onOpenQueueRepost} />
       ) : (
         <>
 

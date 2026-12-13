@@ -1152,3 +1152,12 @@ tbody tr:last-child td { border-bottom: 0; }
 .qr-result-link small { color: var(--muted); }
 .qr-more a { font-weight: 600; }
 .company-tabs { margin: 8px 0 16px; }
+.auth-legal-links { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.auth-legal-links a { color: inherit; }
+.fb-choices { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-subtle, var(--surface)); }
+.qr-conn .fb-choices ul { display: grid; gap: 8px; margin: 4px 0; padding: 0; color: inherit; list-style: none; }
+.fb-choices li { display: flex; align-items: center; gap: 10px; }
+.fb-choices li > div { display: grid; flex: 1; min-width: 0; }
+.fb-choices li small { color: var(--muted); font-size: 12px; }
+.fb-choices .qr-conn-avatar { width: 32px; height: 32px; }
+.fb-choices > .button { justify-self: start; }

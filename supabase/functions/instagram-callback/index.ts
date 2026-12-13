@@ -88,6 +88,7 @@ Deno.serve(async (req) => {
     const { error: accountError } = await admin.from('instagram_accounts').upsert({
       workspace_id: workspaceId,
       ig_user_id: igUserId,
+      ig_app_user_id: profile.id ? String(profile.id) : null,
       username: profile.username,
       name: profile.name || null,
       account_type: profile.account_type || null,

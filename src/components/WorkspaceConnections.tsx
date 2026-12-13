@@ -2,10 +2,13 @@ import type { FormEvent } from 'react';
 import type { WorkspaceInstagram } from '../features/connections/useWorkspaceInstagram';
 import { formatNumber } from '../features/queue-repost/queueData';
 import NetworkIcon, { type NetworkId } from './NetworkIcon';
+import FacebookConnectionCard from './FacebookConnectionCard';
+import type { WorkspaceFacebook } from '../features/connections/useWorkspaceFacebook';
 
 interface WorkspaceConnectionsProps {
   workspaceName: string;
   instagram: WorkspaceInstagram;
+  facebook?: WorkspaceFacebook;
   canManage: boolean;
   /** Smaller header when shown inside another page (Queue Repost). */
   embedded?: boolean;
@@ -31,7 +34,7 @@ const LEAD_SOURCES: Array<[NetworkId, string, string, string[]]> = [
   ['link', 'Link da bio', 'Links com UTM', ['Cliques por link', 'Qual post estava em destaque quando o lead chegou']],
 ];
 
-export default function WorkspaceConnections({ workspaceName, instagram, canManage, embedded = false, onOpenQueueRepost }: WorkspaceConnectionsProps) {
+export default function WorkspaceConnections({ workspaceName, instagram, facebook, canManage, embedded = false, onOpenQueueRepost }: WorkspaceConnectionsProps) {
   const { account, loading, error, configured, busy, demo } = instagram;
   const handle = account ? `@${account.username}` : '';
 
@@ -59,10 +62,17 @@ export default function WorkspaceConnections({ workspaceName, instagram, canMana
         </div>
       )}
 
+      {facebook?.notice && (
+        <div className={facebook.notice.ok ? 'connections-rule' : 'qr-warn'} role="status">
+          <span>{facebook.notice.message}</span>
+          <button className="button" onClick={facebook.clearNotice} type="button">Ok</button>
+        </div>
+      )}
+
       <div className="connections-rule">
         <strong>Cada empresa tem as próprias conexões.</strong>
         <span>
-          O Instagram conectado aqui pertence a <b>{workspaceName}</b> e vale para todas as ferramentas desta empresa.
+          O Instagram e a Página do Facebook conectados aqui pertencem a <b>{workspaceName}</b> e valem para todas as ferramentas desta empresa.
           Ao trocar de empresa no seletor do topo, você vê e conecta as redes daquela empresa; uma conta nunca aparece em outra empresa.
         </span>
       </div>
@@ -127,7 +137,9 @@ export default function WorkspaceConnections({ workspaceName, instagram, canMana
           </p>
         </div>
 
-        {OTHER_NETWORKS.map(([network, title, subtitle]) => (
+        {facebook && <FacebookConnectionCard workspaceName={workspaceName} facebook={facebook} canManage={canManage} />}
+
+        {OTHER_NETWORKS.filter(([network]) => !(facebook && network === 'facebook')).map(([network, title, subtitle]) => (
           <div key={title} className="qr-conn">
             <header><NetworkIcon network={network} /><div><h4>{title}</h4><small>{subtitle}</small></div><span className="qr-status qr-status-recusado">em breve</span></header>
             <small className="muted">Seguirá a mesma regra: uma conta por empresa, usada por todas as ferramentas dela.</small>

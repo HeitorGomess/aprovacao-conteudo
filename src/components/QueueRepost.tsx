@@ -26,6 +26,7 @@ import {
   type InstagramInsights,
 } from '../features/queue-repost/instagramService';
 import type { WorkspaceInstagram } from '../features/connections/useWorkspaceInstagram';
+import type { WorkspaceFacebook } from '../features/connections/useWorkspaceFacebook';
 import WorkspaceConnections from './WorkspaceConnections';
 
 type QueueTab = 'fila' | 'programar' | 'resultados' | 'agenda' | 'regras' | 'conexoes';
@@ -126,9 +127,10 @@ interface QueueRepostProps {
   onOpenPlanning: () => void;
   /** A conexão do Instagram é da empresa (workspace), não do Queue Repost: vem do App e vale para todas as ferramentas. */
   instagram: WorkspaceInstagram;
+  facebook?: WorkspaceFacebook;
 }
 
-export default function QueueRepost({ demoMode, workspaceId, workspaceName, contents, canEdit, onOpenPlanning, instagram }: QueueRepostProps) {
+export default function QueueRepost({ demoMode, workspaceId, workspaceName, contents, canEdit, onOpenPlanning, instagram, facebook }: QueueRepostProps) {
   const prefix = `queue-repost:${workspaceId}:`;
   const [tab, setTab] = useState<QueueTab>('fila');
   const [day, setDay] = useState(0);
@@ -185,6 +187,11 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
     setToast({ message: notice.ok ? 'Instagram conectado! Lendo os posts e os melhores horários do perfil…' : notice.message });
     setTab(notice.ok ? 'fila' : 'conexoes');
   }, [instagram.notice]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    // Volta do login do Facebook: a escolha da Página e o aviso aparecem na aba Conexões.
+    if (facebook?.choices || facebook?.notice) setTab('conexoes');
+  }, [facebook?.choices, facebook?.notice]);
 
   useEffect(() => {
     if (!modal) return undefined;
@@ -868,7 +875,7 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
             <button className="button" disabled={igInsightsLoading} onClick={() => void loadInsights(true)} type="button">{igInsightsLoading ? 'Atualizando…' : 'Atualizar dados do Instagram'}</button>
           </div>
         )}
-        <WorkspaceConnections workspaceName={workspaceName} instagram={instagram} canManage={canEdit} embedded />
+        <WorkspaceConnections workspaceName={workspaceName} instagram={instagram} facebook={facebook} canManage={canEdit} embedded />
       </>
     );
   }
