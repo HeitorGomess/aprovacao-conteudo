@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Exclusão de dados · Space Social</title>
+  <meta name="description" content="Como excluir os dados do Instagram, do Facebook e da sua conta no Space Social." />
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../legal/legal.css" />
+</head>
+<body>
+  <header><img src="../app-icon.svg" alt="" /><a href="../">Space Social</a></header>
+  <main>
+    <h1>Exclusão de dados</h1>
+    <p class="updated">Última atualização: 13 de dezembro de 2026</p>
+
+    <div class="box" id="status" hidden>
+      <p><strong>Pedido de exclusão recebido.</strong> As conexões ligadas à sua conta da Meta foram apagadas do Space Social, junto com os tokens de acesso.</p>
+      <p>Código de confirmação:</p>
+      <p class="code" id="status-code"></p>
+    </div>
+
+    <p>Você pode apagar a qualquer momento os dados que o Space Social recebeu do Instagram e do Facebook, e também a sua conta.</p>
+
+    <h2>Pelo Instagram ou pelo Facebook</h2>
+    <ol>
+      <li><strong>Instagram:</strong> Configurações → Apps e sites (ou Permissões de apps) → Space Social → <em>Remover</em>.</li>
+      <li><strong>Facebook:</strong> Configurações e privacidade → Configurações → Integrações comerciais (ou Apps e sites) → Space Social → <em>Remover</em>.</li>
+    </ol>
+    <p>A Meta avisa o Space Social automaticamente e apagamos na hora as conexões da sua conta e os tokens de acesso, em todas as empresas. Você recebe um código de confirmação para acompanhar o pedido nesta página.</p>
+
+    <h2>Pelo Space Social</h2>
+    <ul>
+      <li><strong>Desconectar uma rede:</strong> Gerenciar empresa → Conexões → <em>Desconectar</em>. O perfil, as métricas guardadas e o token daquela empresa são apagados na hora.</li>
+      <li><strong>Excluir a sua conta:</strong> Perfil → Configuração → <em>Excluir conta</em>. Apagamos a sua conta e os dados ligados a ela.</li>
+    </ul>
+
+    <h2>O que é apagado</h2>
+    <ul>
+      <li>Identificador, nome, foto e números da conta do Instagram ou da Página do Facebook.</li>
+      <li>Tokens de acesso emitidos pela Meta.</li>
+      <li>Publicações e métricas guardadas em cache.</li>
+    </ul>
+    <p>O conteúdo que a equipe da empresa criou no planejamento continua com a empresa, até que ela o exclua. Mais detalhes na <a href="../privacidade/">Política de Privacidade</a>.</p>
+  </main>
+  <footer><a href="../">Space Social</a> · <a href="../privacidade/">Política de Privacidade</a></footer>
+  <script>
+    (function () {
+      var code = new URLSearchParams(window.location.search).get('codigo');
+      if (!code || !/^[A-Z0-9]{6,32}$/.test(code)) return;
+      document.getElementById('status-code').textContent = code;
+      document.getElementById('status').hidden = false;
+    })();
+  </script>
+</body>
+</html>

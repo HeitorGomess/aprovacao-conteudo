@@ -212,6 +212,7 @@ export default function LoginForm({
             )}
           </div>
           <p className="auth-panel-footnote">Acesso protegido para sua equipe de marketing.</p>
+          <p className="auth-legal-links"><a href="./privacidade/">Política de Privacidade</a> · <a href="./exclusao-de-dados/">Exclusão de dados</a></p>
         </div>
       </section>
     </main>

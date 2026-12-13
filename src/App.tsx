@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import BrandLockup from './components/BrandLockup';
 import { useWorkspaceInstagram } from './features/connections/useWorkspaceInstagram';
+import { useWorkspaceFacebook } from './features/connections/useWorkspaceFacebook';
 import ContentCard from './components/ContentCard';
 import DropdownSelect from './components/DropdownSelect';
 import LoginForm from './components/LoginForm';
@@ -211,6 +212,7 @@ function App() {
   // Regra das conexões: as redes sociais são da empresa ativa. Trocar de empresa troca as conexões,
   // e todas as ferramentas (Queue Repost, programação dos planejados, resultados) usam esta mesma conexão.
   const workspaceInstagram = useWorkspaceInstagram(activeWorkspace?.id || (demoMode ? 'demo-workspace' : ''), demoMode);
+  const workspaceFacebook = useWorkspaceFacebook(activeWorkspace?.id || (demoMode ? 'demo-workspace' : ''), demoMode);
 
   useEffect(() => {
     if (demoMode) {
@@ -1059,6 +1061,7 @@ function App() {
           section={connectionsView ? 'connections' : 'team'}
           onOpenSection={(section) => navigateToRoute(section === 'connections' ? 'connections' : 'team')}
           instagram={workspaceInstagram}
+          facebook={workspaceFacebook}
           onOpenQueueRepost={() => navigateToRoute('queue')}
         />
       </Suspense>
@@ -1164,6 +1167,7 @@ function App() {
             canEdit={!isReviewer}
             onOpenPlanning={() => navigateToRoute('dashboard')}
             instagram={workspaceInstagram}
+            facebook={workspaceFacebook}
           />
         </Suspense>
       ) : (

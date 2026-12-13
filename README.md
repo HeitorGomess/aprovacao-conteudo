@@ -80,6 +80,30 @@ A conexão usa a **API do Instagram com login do Instagram** (Business Login), d
 
 Depois disso, em **Queue Repost → Conexões**, administradores e programadores da empresa clicam em **Conectar com o Instagram**. O melhor horário vem dos seguidores online por hora (contas com 100+ seguidores) ou, na falta dele, do engajamento dos próprios posts. A publicação automática dos reposts aprovados é a próxima etapa.
 
+## Facebook (Página da empresa)
+
+Cada empresa liga **uma** Página do Facebook em **Gerenciar empresa → Conexões**. Uma mesma Página só pode estar em uma empresa. Se a pessoa administra várias Páginas, escolhe qual é a da empresa logo depois do login.
+
+**No servidor (já criado no projeto Supabase):**
+
+- [`SUPABASE_FACEBOOK.sql`](./SUPABASE_FACEBOOK.sql): `facebook_pages` (dados públicos da Página, leitura pelos membros da empresa), `facebook_tokens`, `facebook_oauth_states`, `facebook_page_choices` e `meta_data_deletions` (só as Edge Functions acessam).
+- Edge Functions: `facebook` (iniciar, escolher a Página, atualizar, desconectar) e `facebook-callback` (retorno do login do Facebook).
+
+**Para ativar** (no mesmo app da Meta do Instagram):
+
+1. Adicione o produto **Login do Facebook para Empresas** e cadastre a URL de redirecionamento `https://rinsachmljzzzvcgqowi.supabase.co/functions/v1/facebook-callback`.
+2. Crie uma **Configuração** com as permissões `pages_show_list`, `pages_read_engagement`, `read_insights`, `pages_manage_posts` e `business_management`, e copie o ID da configuração.
+3. Em [Supabase → Edge Functions → Secrets](https://supabase.com/dashboard/project/rinsachmljzzzvcgqowi/functions/secrets), cadastre `FACEBOOK_APP_ID` e `FACEBOOK_APP_SECRET` (Configurações do app → Básico) e `FACEBOOK_LOGIN_CONFIG_ID` (ID da configuração). Sem `FACEBOOK_LOGIN_CONFIG_ID`, o login pede as permissões pelo parâmetro `scope`.
+
+## Privacidade e exclusão de dados (exigências da Meta)
+
+- Política de Privacidade: `https://spacesocial.com.br/privacidade/`
+- Instruções de exclusão de dados: `https://spacesocial.com.br/exclusao-de-dados/`
+- Callback de exclusão de dados: `https://rinsachmljzzzvcgqowi.supabase.co/functions/v1/meta-data-deletion?tipo=exclusao`
+- Callback de cancelamento da autorização: `https://rinsachmljzzzvcgqowi.supabase.co/functions/v1/meta-data-deletion?tipo=desautorizar`
+
+A Edge Function `meta-data-deletion` confere o `signed_request` com o segredo do Instagram ou do Facebook, apaga as conexões daquela pessoa (com os tokens) e, no pedido de exclusão, devolve o código de confirmação que aparece na página de exclusão de dados.
+
 ## Desenvolvimento local
 
 ```sh
