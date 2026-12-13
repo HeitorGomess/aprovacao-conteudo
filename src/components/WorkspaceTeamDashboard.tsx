@@ -6,6 +6,8 @@ import BrandLockup from './BrandLockup';
 import ThemeToggle from './ThemeToggle';
 import DeleteArchivedWorkspaceDialog from './DeleteArchivedWorkspaceDialog';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
+import WorkspaceConnections from './WorkspaceConnections';
+import type { WorkspaceInstagram } from '../features/connections/useWorkspaceInstagram';
 import {
   addWorkspaceMember,
   listWorkspaceMembers,
@@ -40,6 +42,11 @@ interface WorkspaceTeamDashboardProps {
   onOpenSettings: () => void;
   onSignOut: () => void;
   onExitDemo: () => void;
+  /** Gerenciar empresa tem duas partes: equipe e configuração, e as conexões (redes sociais e CRMs) da empresa. */
+  section?: 'team' | 'connections';
+  onOpenSection?: (section: 'team' | 'connections') => void;
+  instagram?: WorkspaceInstagram;
+  onOpenQueueRepost?: () => void;
 }
 
 const demoMembers: WorkspaceMember[] = [
@@ -99,6 +106,10 @@ export default function WorkspaceTeamDashboard({
   onOpenSettings,
   onSignOut,
   onExitDemo,
+  section = 'team',
+  onOpenSection,
+  instagram,
+  onOpenQueueRepost,
 }: WorkspaceTeamDashboardProps) {
   const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId);
   const workspaceIsPersonal = Boolean(activeWorkspace?.isPersonal);
@@ -327,6 +338,7 @@ export default function WorkspaceTeamDashboard({
             canManage={false}
             onChange={onChangeWorkspace}
             onCreateWorkspace={onCreateWorkspace}
+            onOpenQueueRepost={onOpenQueueRepost}
           />
         </div>
         <div className="user-menu">
@@ -352,19 +364,31 @@ export default function WorkspaceTeamDashboard({
         <div>
           <button className="button" onClick={onOpenPanel} type="button">Voltar ao painel</button>
           <p className="eyebrow">{workspaceIsPersonal ? 'ESPAÇO PESSOAL' : 'EMPRESA'}</p>
-          <h2>Equipe de {workspaceName}</h2>
-          <p>
+          <h2>{section === 'connections' ? `Conexões de ${workspaceName}` : `Gerenciar ${workspaceName}`}</h2>
+          {section === 'team' && <p>
             {workspaceIsPersonal
               ? 'Este é seu espaço de trabalho pessoal. Você administra seu conteúdo e pode convidar pessoas se quiser.'
               : 'Os perfis aqui valem apenas para esta empresa. A mesma pessoa pode ter outro perfil em outro painel.'}
-          </p>
+          </p>}
         </div>
-        {!demoMode && (
+        {section === 'team' && !demoMode && (
           <button className="button" disabled={refreshing || adding || savingUserId !== ''} onClick={() => void refreshMembers()} type="button">
             {refreshing ? 'Atualizando…' : 'Atualizar equipe'}
           </button>
         )}
       </section>
+
+      {onOpenSection && (
+        <nav className="qr-tabs company-tabs" aria-label="Gerenciar empresa">
+          <button aria-current={section === 'team' ? 'page' : undefined} onClick={() => onOpenSection('team')} type="button">Equipe e configuração</button>
+          <button aria-current={section === 'connections' ? 'page' : undefined} onClick={() => onOpenSection('connections')} type="button">Conexões</button>
+        </nav>
+      )}
+
+      {section === 'connections' && instagram ? (
+        <WorkspaceConnections workspaceName={workspaceName} instagram={instagram} canManage={canManage} embedded onOpenQueueRepost={onOpenQueueRepost} />
+      ) : (
+        <>
 
       <section className="permission-legend" aria-label="Perfis do espaço">
         <article><strong>Administrador</strong><span>Gerencia a equipe e todos os conteúdos deste espaço.</span></article>
@@ -588,6 +612,8 @@ export default function WorkspaceTeamDashboard({
           }}
           onConfirm={() => void deleteArchivedWorkspace()}
         />
+      )}
+        </>
       )}
     </main>
   );

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import BrandLockup, { getHomeHref } from './components/BrandLockup';
+import BrandLockup from './components/BrandLockup';
 import { useWorkspaceInstagram } from './features/connections/useWorkspaceInstagram';
 import ContentCard from './components/ContentCard';
 import DropdownSelect from './components/DropdownSelect';
@@ -64,7 +64,6 @@ const ReviewDecisionModal = lazy(() => import('./components/ReviewDecisionModal'
 const UserProfilePage = lazy(() => import('./components/UserProfilePage'));
 const WorkspaceTeamDashboard = lazy(() => import('./components/WorkspaceTeamDashboard'));
 const QueueRepost = lazy(() => import('./components/QueueRepost'));
-const WorkspaceConnections = lazy(() => import('./components/WorkspaceConnections'));
 
 const statusLabels = STATUS_LABELS;
 const statuses = STATUSES;
@@ -951,6 +950,7 @@ function App() {
           demoMode={demoMode}
           onExitDemo={exitDemoMode}
           onBack={() => navigateBackFromWorkspacePage('admin')}
+          onOpenQueueRepost={() => navigateToRoute('queue')}
         />
       </Suspense>
     );
@@ -986,6 +986,7 @@ function App() {
           onChangeWorkspace={handleWorkspaceChange}
           onCreateWorkspace={handleCreateWorkspace}
           onManageTeam={() => navigateToRoute('team')}
+          onOpenQueueRepost={() => navigateToRoute('queue')}
           onOpenPanel={openPanelPage}
           onOpenSettings={() => undefined}
           onSignOut={() => demoMode ? exitDemoMode() : void handleLogout()}
@@ -1013,7 +1014,7 @@ function App() {
       </main>
     );
   }
-  if (teamView) {
+  if (teamView || connectionsView) {
     if (!canManageWorkspace) {
       return (
         <main className="auth-page">
@@ -1055,6 +1056,10 @@ function App() {
           onOpenSettings={openProfileSettings}
           onSignOut={() => demoMode ? exitDemoMode() : void handleLogout()}
           onExitDemo={exitDemoMode}
+          section={connectionsView ? 'connections' : 'team'}
+          onOpenSection={(section) => navigateToRoute(section === 'connections' ? 'connections' : 'team')}
+          instagram={workspaceInstagram}
+          onOpenQueueRepost={() => navigateToRoute('queue')}
         />
       </Suspense>
     );
@@ -1100,10 +1105,6 @@ function App() {
               onCreateWorkspace={handleCreateWorkspace}
               onOpenQueueRepost={() => navigateToRoute(queueView ? 'dashboard' : 'queue')}
               queueRepostActive={queueView}
-              instagramHandle={workspaceInstagram.account ? `@${workspaceInstagram.account.username}` : ''}
-              instagramLoading={workspaceInstagram.loading}
-              onOpenConnections={() => navigateToRoute(connectionsView ? 'dashboard' : 'connections')}
-              connectionsActive={connectionsView}
             />
           )}
         </div>
@@ -1163,24 +1164,6 @@ function App() {
             canEdit={!isReviewer}
             onOpenPlanning={() => navigateToRoute('dashboard')}
             instagram={workspaceInstagram}
-          />
-        </Suspense>
-      ) : connectionsView ? (
-        <Suspense fallback={<p className="muted">Carregando as conexões…</p>}>
-          <nav className="breadcrumb" aria-label="Você está em">
-            <a href={getHomeHref()} onClick={(event) => {
-              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              navigateToRoute('dashboard');
-            }}>← Início</a>
-            <span aria-hidden="true">/</span>
-            <span aria-current="page">Conexões</span>
-          </nav>
-          <WorkspaceConnections
-            workspaceName={activeWorkspace ? getWorkspaceDisplayName(activeWorkspace) : 'Space Social'}
-            instagram={workspaceInstagram}
-            canManage={!isReviewer}
-            onOpenQueueRepost={() => navigateToRoute('queue')}
           />
         </Suspense>
       ) : (
