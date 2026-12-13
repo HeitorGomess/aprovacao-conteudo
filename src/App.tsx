@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import BrandLockup from './components/BrandLockup';
+import BrandLockup, { getHomeHref } from './components/BrandLockup';
+import { useWorkspaceInstagram } from './features/connections/useWorkspaceInstagram';
 import ContentCard from './components/ContentCard';
 import DropdownSelect from './components/DropdownSelect';
 import LoginForm from './components/LoginForm';
@@ -55,7 +56,7 @@ import {
 import FunnelBadge from './components/FunnelBadge';
 
 type ViewMode = 'cards' | 'calendar' | 'table';
-type AppRoute = 'dashboard' | 'admin' | 'team' | 'profile' | 'queue';
+type AppRoute = 'dashboard' | 'admin' | 'team' | 'profile' | 'queue' | 'connections';
 const VIEW_AS_STORAGE_PREFIX = 'your-space:view-as:';
 const AdminDashboard = lazy(() => import('./components/AdminDashboard'));
 const ContentForm = lazy(() => import('./components/ContentForm'));
@@ -63,6 +64,7 @@ const ReviewDecisionModal = lazy(() => import('./components/ReviewDecisionModal'
 const UserProfilePage = lazy(() => import('./components/UserProfilePage'));
 const WorkspaceTeamDashboard = lazy(() => import('./components/WorkspaceTeamDashboard'));
 const QueueRepost = lazy(() => import('./components/QueueRepost'));
+const WorkspaceConnections = lazy(() => import('./components/WorkspaceConnections'));
 
 const statusLabels = STATUS_LABELS;
 const statuses = STATUSES;
@@ -73,6 +75,7 @@ function getAppRoute(): AppRoute {
   if (searchParams.get('team') === '1') return 'team';
   if (searchParams.get('profile') === '1') return 'profile';
   if (searchParams.get('queue') === '1') return 'queue';
+  if (searchParams.get('connections') === '1') return 'connections';
   return 'dashboard';
 }
 
@@ -139,6 +142,7 @@ function App() {
   const teamView = route === 'team';
   const profileView = route === 'profile';
   const queueView = route === 'queue';
+  const connectionsView = route === 'connections';
   const [session, setSession] = useState<Session | null>(null);
   const [role, setRole] = useState<WorkspaceRole | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -204,6 +208,10 @@ function App() {
         : 'administrador',
     );
   }, [activeWorkspace?.id]);
+
+  // Regra das conexões: as redes sociais são da empresa ativa. Trocar de empresa troca as conexões,
+  // e todas as ferramentas (Queue Repost, programação dos planejados, resultados) usam esta mesma conexão.
+  const workspaceInstagram = useWorkspaceInstagram(activeWorkspace?.id || (demoMode ? 'demo-workspace' : ''), demoMode);
 
   useEffect(() => {
     if (demoMode) {
@@ -847,6 +855,7 @@ function App() {
     url.searchParams.delete('team');
     url.searchParams.delete('profile');
     url.searchParams.delete('queue');
+    url.searchParams.delete('connections');
     if (nextRoute !== 'dashboard') url.searchParams.set(nextRoute, '1');
     window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
     setRoute(nextRoute);
@@ -1091,6 +1100,10 @@ function App() {
               onCreateWorkspace={handleCreateWorkspace}
               onOpenQueueRepost={() => navigateToRoute(queueView ? 'dashboard' : 'queue')}
               queueRepostActive={queueView}
+              instagramHandle={workspaceInstagram.account ? `@${workspaceInstagram.account.username}` : ''}
+              instagramLoading={workspaceInstagram.loading}
+              onOpenConnections={() => navigateToRoute(connectionsView ? 'dashboard' : 'connections')}
+              connectionsActive={connectionsView}
             />
           )}
         </div>
@@ -1149,6 +1162,25 @@ function App() {
             contents={contents}
             canEdit={!isReviewer}
             onOpenPlanning={() => navigateToRoute('dashboard')}
+            instagram={workspaceInstagram}
+          />
+        </Suspense>
+      ) : connectionsView ? (
+        <Suspense fallback={<p className="muted">Carregando as conexões…</p>}>
+          <nav className="breadcrumb" aria-label="Você está em">
+            <a href={getHomeHref()} onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              navigateToRoute('dashboard');
+            }}>← Início</a>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">Conexões</span>
+          </nav>
+          <WorkspaceConnections
+            workspaceName={activeWorkspace ? getWorkspaceDisplayName(activeWorkspace) : 'Space Social'}
+            instagram={workspaceInstagram}
+            canManage={!isReviewer}
+            onOpenQueueRepost={() => navigateToRoute('queue')}
           />
         </Suspense>
       ) : (

@@ -28,6 +28,11 @@ interface WorkspaceSwitcherProps {
   /** Opens the Queue Repost page; the button sits right after "+ Nova empresa". */
   onOpenQueueRepost?: () => void;
   queueRepostActive?: boolean;
+  /** Instagram conectado na empresa ativa ('' = não conectado). As conexões são por empresa. */
+  instagramHandle?: string;
+  instagramLoading?: boolean;
+  onOpenConnections?: () => void;
+  connectionsActive?: boolean;
 }
 
 export default function WorkspaceSwitcher({
@@ -40,6 +45,10 @@ export default function WorkspaceSwitcher({
   onManageTeam,
   onOpenQueueRepost,
   queueRepostActive = false,
+  instagramHandle = '',
+  instagramLoading = false,
+  onOpenConnections,
+  connectionsActive = false,
 }: WorkspaceSwitcherProps) {
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
@@ -98,6 +107,20 @@ export default function WorkspaceSwitcher({
             type="button"
           >
             Queue Repost
+          </button>
+        )}
+        {onOpenConnections && (
+          <button
+            aria-pressed={connectionsActive}
+            className={`button connection-chip${instagramHandle ? ' is-connected' : ''}`}
+            onClick={onOpenConnections}
+            aria-label={instagramHandle ? `Instagram ${instagramHandle}: conexões desta empresa` : 'Conectar Instagram nesta empresa'}
+            title="Conexões desta empresa: valem para todas as ferramentas"
+            type="button"
+          >
+            <span className="connection-chip-dot" aria-hidden="true" />
+            {instagramHandle && <b className="connection-chip-network" aria-hidden="true">IG</b>}
+            <span className="connection-chip-label">{instagramLoading ? 'Instagram…' : instagramHandle || 'Conectar Instagram'}</span>
           </button>
         )}
       </div>

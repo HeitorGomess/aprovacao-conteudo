@@ -69,3 +69,7 @@ create table if not exists public.instagram_cache (
 );
 alter table public.instagram_cache enable row level security;
 revoke all on public.instagram_cache from anon, authenticated;
+
+-- Regra das conexões: cada empresa (workspace) tem as próprias redes sociais, usadas por todas as ferramentas dela,
+-- e uma mesma conta do Instagram só pode estar conectada a uma empresa.
+create unique index if not exists instagram_accounts_ig_user_id_key on public.instagram_accounts (ig_user_id) where ig_user_id <> '';

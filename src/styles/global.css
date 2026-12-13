@@ -140,7 +140,7 @@ a:hover { text-decoration: underline; }
 .header-dropdown-option-label { display: flex; min-width: 0; align-items: center; gap: 9px; }
 .header-dropdown-option-label > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .header-dropdown-chevron { width: 7px; height: 7px; flex: none; margin: -3px 1px 0 2px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
-.workspace-header-dropdown { max-width: 220px; flex: 1 1 180px; }
+.workspace-header-dropdown { min-width: 150px; max-width: 220px; flex: 1 1 180px; }
 .workspace-header-dropdown .header-dropdown-trigger { width: 100%; min-height: 38px; border-radius: 8px; }
 .role-header-dropdown .header-dropdown-trigger { min-width: 136px; border-radius: 999px; }
 .content-form-field { display: grid; min-width: 0; gap: 6px; font-size: 13px; font-weight: 600; }
@@ -534,8 +534,9 @@ tbody tr:last-child td { border-bottom: 0; }
   .workspace-header-main, .workspace-admin-brand, .workspace-controls { width: 100%; }
   .workspace-controls { flex-wrap: wrap; gap: 7px; }
   .workspace-header-dropdown { min-width: 0; max-width: none; flex: 1; }
-  .workspace-create-button, .queue-repost-button { flex: 1; }
+  .workspace-create-button, .queue-repost-button, .connection-chip { flex: 1; }
   .workspace-controls:has(.queue-repost-button) .workspace-header-dropdown { flex-basis: 100%; }
+  .connection-chip { flex-basis: 100%; }
   .workspace-admin-topbar { align-items: flex-start; }
   .workspace-member-form { grid-template-columns: 1fr; }
   .workspace-member-form > .button, .workspace-member-form .muted { grid-column: auto; }
@@ -854,6 +855,26 @@ tbody tr:last-child td { border-bottom: 0; }
 /* Queue Repost (teste) */
 .queue-repost-button { white-space: nowrap; }
 .queue-repost-button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+/* Conexões da empresa: uma conta por empresa, usada por todas as ferramentas */
+.connection-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 220px; white-space: nowrap; }
+.connection-chip-network { font-size: 10px; letter-spacing: .06em; opacity: .7; }
+.connection-chip-label { overflow: hidden; text-overflow: ellipsis; }
+.connection-chip-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--muted); opacity: .55; }
+.connection-chip.is-connected .connection-chip-dot { background: var(--success); opacity: 1; box-shadow: 0 0 0 3px var(--success-surface); }
+.connection-chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.connections { display: grid; gap: 16px; padding-top: 24px; }
+.connections-embedded { padding-top: 0; }
+.connections h3, .connections h4 { margin: 0; }
+.connections-rule { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--success-line); border-left: 4px solid var(--success); border-radius: 10px; background: var(--success-surface); font-size: 13px; line-height: 1.5; }
+.connections-rule strong { color: var(--success); font-size: 14px; }
+.connections-uses { display: grid; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.connections-uses > small { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.qr-conn .connections-uses ul { display: grid; gap: 8px; margin: 0; padding: 0; color: inherit; list-style: none; }
+.connections-uses li { display: flex; align-items: center; gap: 10px; }
+.connections-uses li > div { display: grid; flex: 1; min-width: 0; }
+.connections-uses li small { color: var(--muted); font-size: 12px; }
+.connections-uses li .qr-status { min-width: 70px; text-align: center; }
+.connections-uses li .button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
 .queue-repost { display: grid; gap: 16px; padding-top: 24px; }
 .queue-repost .toolbar { align-items: flex-start; }
 .queue-repost h3, .queue-repost h4 { margin: 0; }
