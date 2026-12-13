@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react';
 import type { WorkspaceInstagram } from '../features/connections/useWorkspaceInstagram';
 import { formatNumber } from '../features/queue-repost/queueData';
+import NetworkIcon, { type NetworkId } from './NetworkIcon';
 
 interface WorkspaceConnectionsProps {
   workspaceName: string;
@@ -18,16 +19,16 @@ const TOOLS: Array<[string, string, 'ativo' | 'em breve']> = [
   ['Resultados', 'Métricas do perfil e de cada publicação desta empresa.', 'ativo'],
 ];
 
-const OTHER_NETWORKS: Array<[string, string]> = [
-  ['Facebook', 'Página da empresa'],
-  ['TikTok', 'Conta comercial'],
-  ['LinkedIn', 'Página da empresa'],
+const OTHER_NETWORKS: Array<[NetworkId, string, string]> = [
+  ['facebook', 'Facebook', 'Página da empresa'],
+  ['tiktok', 'TikTok', 'Conta comercial'],
+  ['linkedin', 'LinkedIn', 'Página da empresa'],
 ];
 
-const LEAD_SOURCES: Array<[string, string, string[]]> = [
-  ['Zoho CRM', 'Leads e negócios', ['Novos leads e o campo de origem', 'Status do negócio e vendas', 'Ligação lead ↔ post']],
-  ['WhatsApp', 'WhatsApp Business', ['Conversas iniciadas pelo link com código', 'Qual post levou à conversa']],
-  ['Link da bio', 'Links com UTM', ['Cliques por link', 'Qual post estava em destaque quando o lead chegou']],
+const LEAD_SOURCES: Array<[NetworkId, string, string, string[]]> = [
+  ['zoho', 'Zoho CRM', 'Leads e negócios', ['Novos leads e o campo de origem', 'Status do negócio e vendas', 'Ligação lead ↔ post']],
+  ['whatsapp', 'WhatsApp', 'WhatsApp Business', ['Conversas iniciadas pelo link com código', 'Qual post levou à conversa']],
+  ['link', 'Link da bio', 'Links com UTM', ['Cliques por link', 'Qual post estava em destaque quando o lead chegou']],
 ];
 
 export default function WorkspaceConnections({ workspaceName, instagram, canManage, embedded = false, onOpenQueueRepost }: WorkspaceConnectionsProps) {
@@ -51,7 +52,7 @@ export default function WorkspaceConnections({ workspaceName, instagram, canMana
         </div>
       )}
 
-      {!embedded && instagram.notice && (
+      {instagram.notice && (
         <div className={instagram.notice.ok ? 'connections-rule' : 'qr-warn'} role="status">
           <span>{instagram.notice.message}</span>
           <button className="button" onClick={instagram.clearNotice} type="button">Ok</button>
@@ -71,7 +72,7 @@ export default function WorkspaceConnections({ workspaceName, instagram, canMana
           <header>
             {account?.profilePictureUrl
               ? <img alt="" className="qr-conn-avatar" referrerPolicy="no-referrer" src={account.profilePictureUrl} />
-              : <span className="qr-conn-icon">IG</span>}
+              : <NetworkIcon network="instagram" />}
             <div>
               <h4>Instagram{handle ? ` · ${handle}` : ''}</h4>
               <small>
@@ -126,19 +127,19 @@ export default function WorkspaceConnections({ workspaceName, instagram, canMana
           </p>
         </div>
 
-        {OTHER_NETWORKS.map(([title, subtitle]) => (
+        {OTHER_NETWORKS.map(([network, title, subtitle]) => (
           <div key={title} className="qr-conn">
-            <header><span className="qr-conn-icon">{title.slice(0, 2)}</span><div><h4>{title}</h4><small>{subtitle}</small></div><span className="qr-status qr-status-recusado">em breve</span></header>
+            <header><NetworkIcon network={network} /><div><h4>{title}</h4><small>{subtitle}</small></div><span className="qr-status qr-status-recusado">em breve</span></header>
             <small className="muted">Seguirá a mesma regra: uma conta por empresa, usada por todas as ferramentas dela.</small>
           </div>
         ))}
       </div>
 
-      <h3 className="qr-section-title">Fontes de leads</h3>
+      <h3 className="qr-section-title">CRMs e fontes de leads</h3>
       <div className="qr-conns">
-        {LEAD_SOURCES.map(([title, subtitle, items]) => (
+        {LEAD_SOURCES.map(([network, title, subtitle, items]) => (
           <div key={title} className="qr-conn">
-            <header><span className="qr-conn-icon">{title.slice(0, 2)}</span><div><h4>{title}</h4><small>{subtitle}</small></div><span className="qr-status qr-status-recusado">em breve</span></header>
+            <header><NetworkIcon network={network} /><div><h4>{title}</h4><small>{subtitle}</small></div><span className="qr-status qr-status-recusado">em breve</span></header>
             <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
           </div>
         ))}

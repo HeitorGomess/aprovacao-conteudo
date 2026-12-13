@@ -20,6 +20,7 @@ interface UserProfilePageProps {
   onChangeWorkspace: (workspaceId: string) => void;
   onCreateWorkspace: (name: string) => Promise<void>;
   onManageTeam: () => void;
+  onOpenQueueRepost?: () => void;
   onOpenPanel: () => void;
   onOpenSettings: () => void;
   onSignOut: () => void;
@@ -57,6 +58,7 @@ export default function UserProfilePage({
   onChangeWorkspace,
   onCreateWorkspace,
   onManageTeam,
+  onOpenQueueRepost,
   onOpenPanel,
   onOpenSettings,
   onSignOut,
@@ -147,6 +149,7 @@ export default function UserProfilePage({
               canManage={false}
               onChange={onChangeWorkspace}
               onCreateWorkspace={onCreateWorkspace}
+              onOpenQueueRepost={onOpenQueueRepost}
             />
           )}
         </div>

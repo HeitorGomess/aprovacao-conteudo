@@ -62,7 +62,7 @@ O **Queue Repost** (botão ao lado de **+ Nova empresa**) sugere reposts dos mel
 - Cada empresa (workspace) tem as **próprias** redes sociais conectadas. Ao trocar de empresa no seletor do topo, as conexões trocam junto.
 - A conexão é da empresa, não de uma ferramenta: o Instagram conectado vale para **todas** as ferramentas dela (Queue Repost, programação dos planejados, resultados e, depois, agendamento e publicação direta).
 - Uma mesma conta do Instagram só pode estar conectada a **uma** empresa (índice único em `instagram_accounts.ig_user_id`; o retorno do login recusa a conta se ela já estiver em outra empresa).
-- A página **Conexões** (`?connections=1`) abre pelo botão do Instagram no topo, que mostra a conta da empresa ativa ou "Conectar Instagram". No código, todas as ferramentas usam o hook `useWorkspaceInstagram` (`src/features/connections/`), chamado uma vez no `App`.
+- As conexões ficam em **Perfil → Gerenciar empresa → Conexões** (`?connections=1`), ao lado de "Equipe e configuração". Lá estão o Instagram, as próximas redes (Facebook, TikTok, LinkedIn) e os CRMs, cada um com o ícone oficial da marca. No código, todas as ferramentas usam o hook `useWorkspaceInstagram` (`src/features/connections/`), chamado uma vez no `App`.
 
 A conexão usa a **API do Instagram com login do Instagram** (Business Login), da Meta. Funciona com contas profissionais (Empresa ou Criador de conteúdo) e não exige página do Facebook.
 
