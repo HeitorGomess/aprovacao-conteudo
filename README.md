@@ -98,6 +98,9 @@ Cada empresa liga **uma** Página do Facebook em **Gerenciar empresa → Conexõ
 ## Privacidade e exclusão de dados (exigências da Meta)
 
 - Política de Privacidade: `https://spacesocial.com.br/privacidade/`
+- Condições gerais de utilização: `https://spacesocial.com.br/termos/`
+- Política de Cookies: `https://spacesocial.com.br/cookies/`
+- No cadastro, a pessoa marca "Li e aceito a Política de privacidade, Condições gerais de utilização e Política de Cookies"; o aceite fica em `user_metadata.terms_accepted_at` e `terms_version`.
 - Instruções de exclusão de dados: `https://spacesocial.com.br/exclusao-de-dados/`
 - Callback de exclusão de dados: `https://rinsachmljzzzvcgqowi.supabase.co/functions/v1/meta-data-deletion?tipo=exclusao`
 - Callback de cancelamento da autorização: `https://rinsachmljzzzvcgqowi.supabase.co/functions/v1/meta-data-deletion?tipo=desautorizar`

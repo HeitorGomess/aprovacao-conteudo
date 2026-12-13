@@ -35,6 +35,7 @@ export default function LoginForm({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [formError, setFormError] = useState('');
@@ -59,6 +60,10 @@ export default function LoginForm({
       } else if (mode === 'signup') {
         if (password !== confirmPassword) {
           setFormError('As senhas não coincidem.');
+          return;
+        }
+        if (!acceptedTerms) {
+          setFormError('Para criar a conta, aceite a Política de privacidade, as Condições gerais de utilização e a Política de Cookies.');
           return;
         }
         setFeedback(await onSignUp(email.trim(), password));
@@ -169,6 +174,22 @@ export default function LoginForm({
                 </label>
               )}
 
+              {mode === 'signup' && (
+                <label className="auth-consent">
+                  <input
+                    checked={acceptedTerms}
+                    onChange={(event) => setAcceptedTerms(event.target.checked)}
+                    required
+                    type="checkbox"
+                  />
+                  <span>
+                    Li e aceito a <a href="./privacidade/" rel="noreferrer" target="_blank">Política de privacidade</a>,{' '}
+                    <a href="./termos/" rel="noreferrer" target="_blank">Condições gerais de utilização</a> e{' '}
+                    <a href="./cookies/" rel="noreferrer" target="_blank">Política de Cookies</a>.
+                  </span>
+                </label>
+              )}
+
               {mode === 'login' && (
                 <button className="auth-inline-link auth-forgot-link" onClick={() => changeMode('forgot-password')} type="button">
                   Esqueci minha senha
@@ -212,7 +233,7 @@ export default function LoginForm({
             )}
           </div>
           <p className="auth-panel-footnote">Acesso protegido para sua equipe de marketing.</p>
-          <p className="auth-legal-links"><a href="./privacidade/">Política de Privacidade</a> · <a href="./exclusao-de-dados/">Exclusão de dados</a></p>
+          <p className="auth-legal-links"><a href="./privacidade/">Política de privacidade</a> · <a href="./termos/">Condições gerais de utilização</a> · <a href="./cookies/">Política de Cookies</a></p>
         </div>
       </section>
     </main>

@@ -488,7 +488,11 @@ function App() {
     const { error: signUpError } = await supabase.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: confirmationUrl.toString() },
+      options: {
+        emailRedirectTo: confirmationUrl.toString(),
+        // Registro do aceite feito na tela de cadastro (Política de privacidade, Condições gerais e Política de Cookies).
+        data: { terms_accepted_at: new Date().toISOString(), terms_version: '2026-12-13' },
+      },
     });
     if (signUpError?.message.toLowerCase().includes('email rate limit exceeded')) {
       throw new Error(
