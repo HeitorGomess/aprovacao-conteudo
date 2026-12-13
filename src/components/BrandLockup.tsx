@@ -7,7 +7,7 @@ interface BrandLockupProps {
   onHome?: () => void;
 }
 
-const ROUTE_PARAMS = ['admin', 'team', 'profile', 'queue'];
+const ROUTE_PARAMS = ['admin', 'team', 'profile', 'queue', 'connections'];
 
 /** Home URL: the current address without the sub-page parameters, so demo/role flags are kept. */
 export function getHomeHref(): string {

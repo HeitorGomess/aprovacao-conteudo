@@ -22,14 +22,11 @@ import {
 } from '../features/queue-repost/queueData';
 import {
   buildSuggestions,
-  disconnectInstagram,
-  getInstagramAccount,
   getInstagramInsights,
-  isInstagramConfigured,
-  startInstagramConnect,
-  type InstagramAccount,
   type InstagramInsights,
 } from '../features/queue-repost/instagramService';
+import type { WorkspaceInstagram } from '../features/connections/useWorkspaceInstagram';
+import WorkspaceConnections from './WorkspaceConnections';
 
 type QueueTab = 'fila' | 'programar' | 'resultados' | 'agenda' | 'regras' | 'conexoes';
 type Decision = { state: 'agendado' | 'publicado' | 'recusado'; at?: string; reason?: string };
@@ -127,9 +124,11 @@ interface QueueRepostProps {
   contents: Content[];
   canEdit: boolean;
   onOpenPlanning: () => void;
+  /** A conexão do Instagram é da empresa (workspace), não do Queue Repost: vem do App e vale para todas as ferramentas. */
+  instagram: WorkspaceInstagram;
 }
 
-export default function QueueRepost({ demoMode, workspaceId, workspaceName, contents, canEdit, onOpenPlanning }: QueueRepostProps) {
+export default function QueueRepost({ demoMode, workspaceId, workspaceName, contents, canEdit, onOpenPlanning, instagram }: QueueRepostProps) {
   const prefix = `queue-repost:${workspaceId}:`;
   const [tab, setTab] = useState<QueueTab>('fila');
   const [day, setDay] = useState(0);
@@ -141,18 +140,13 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
   const [edits, setEdits] = useStored<Record<string, Edit>>(`${prefix}edits`, {});
   const [scheduled, setScheduled] = useStored<Record<string, { time: string }>>(`${prefix}scheduled`, {});
   const [rules, setRules] = useStored<Rules>(`${prefix}rules`, DEFAULT_RULES);
-  const [demoConnection, setDemoConnection] = useStored<Connection>(`${prefix}connection`, { connected: true, handle: '@perfil.demo' });
   const real = !demoMode;
-  const [igAccount, setIgAccount] = useState<InstagramAccount | null>(null);
+  const igAccount = instagram.account;
+  const igLoading = instagram.loading;
   const [igInsights, setIgInsights] = useState<InstagramInsights | null>(null);
-  const [igLoading, setIgLoading] = useState(real);
   const [igInsightsLoading, setIgInsightsLoading] = useState(false);
   const [igError, setIgError] = useState('');
-  const [igBusy, setIgBusy] = useState(false);
-  const [igConfigured, setIgConfigured] = useState<boolean | null>(null);
-  const connection: Connection = real
-    ? { connected: Boolean(igAccount), handle: igAccount ? `@${igAccount.username}` : '' }
-    : demoConnection;
+  const connection: Connection = { connected: Boolean(igAccount), handle: igAccount ? `@${igAccount.username}` : '' };
   const [modal, setModal] = useState<ModalState>(null);
   const [toast, setToast] = useState<Toast>(null);
   const [newTheme, setNewTheme] = useState('');
@@ -175,67 +169,22 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
     }
   }
 
+  // Os insights acompanham a conta do Instagram da empresa ativa: trocou de empresa ou de conta, recarrega.
+  const igAccountKey = igAccount ? `${igAccount.workspaceId}:${igAccount.username}` : '';
   useEffect(() => {
-    if (!real) return undefined;
-    let active = true;
-    setIgLoading(true);
     setIgInsights(null);
     setIgError('');
-    getInstagramAccount(workspaceId)
-      .then((account) => {
-        if (!active) return;
-        setIgAccount(account);
-        if (account) void loadInsights();
-      })
-      .catch((reason) => active && setIgError(reason instanceof Error ? reason.message : 'Não foi possível verificar a conexão.'))
-      .finally(() => active && setIgLoading(false));
-    isInstagramConfigured().then((value) => active && setIgConfigured(value)).catch(() => active && setIgConfigured(null));
-    return () => { active = false; };
-  }, [real, workspaceId]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (real && igAccountKey) void loadInsights();
+  }, [real, igAccountKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    // Back from Instagram's login: ?instagram=conectado|erro&instagram_msg=...
-    const url = new URL(window.location.href);
-    const status = url.searchParams.get('instagram');
-    if (!status) return;
-    const message = url.searchParams.get('instagram_msg');
-    url.searchParams.delete('instagram');
-    url.searchParams.delete('instagram_msg');
-    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-    if (status === 'conectado') {
-      setToast({ message: 'Instagram conectado! Lendo os posts e os melhores horários do perfil…' });
-      setTab('fila');
-    } else {
-      setToast({ message: message || 'Não foi possível conectar o Instagram.' });
-      setTab('conexoes');
-    }
-  }, []);
-
-  async function connectInstagram() {
-    setIgBusy(true);
-    setIgError('');
-    try {
-      await startInstagramConnect(workspaceId);
-    } catch (reason) {
-      setIgError(reason instanceof Error ? reason.message : 'Não foi possível iniciar a conexão.');
-      setIgBusy(false);
-    }
-  }
-
-  async function disconnect() {
-    if (!real) { setDemoConnection({ connected: false, handle: '' }); return; }
-    setIgBusy(true);
-    try {
-      await disconnectInstagram(workspaceId);
-      setIgAccount(null);
-      setIgInsights(null);
-      setToast({ message: 'Instagram desconectado desta empresa.' });
-    } catch (reason) {
-      setIgError(reason instanceof Error ? reason.message : 'Não foi possível desconectar.');
-    } finally {
-      setIgBusy(false);
-    }
-  }
+    // Volta do login do Instagram: o aviso é lido pela conexão da empresa e mostrado aqui.
+    const notice = instagram.notice;
+    if (!notice) return;
+    instagram.clearNotice();
+    setToast({ message: notice.ok ? 'Instagram conectado! Lendo os posts e os melhores horários do perfil…' : notice.message });
+    setTab(notice.ok ? 'fila' : 'conexoes');
+  }, [instagram.notice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!modal) return undefined;
@@ -912,83 +861,14 @@ export default function QueueRepost({ demoMode, workspaceId, workspaceName, cont
 
   /* ---------- Conexões ---------- */
   function renderConnections() {
-    const sources: Array<[string, string, string[]]> = [
-      ['Zoho CRM', 'Leads e negócios', ['Novos leads e o campo de origem', 'Status do negócio e vendas', 'Ligação lead ↔ post']],
-      ['WhatsApp', 'WhatsApp Business', ['Conversas iniciadas pelo link com código', 'Qual post levou à conversa']],
-      ['Link da bio', 'Links com UTM', ['Cliques por link', 'Qual post estava em destaque quando o lead chegou']],
-    ];
     return (
       <>
-        {help('as conexões', [
-          'O Instagram é obrigatório: é dele que vêm os posts, os insights, os melhores horários e a publicação.',
-          'As outras conexões dizem quais posts trouxeram leads. Novas conexões entram aqui conforme as integrações forem criadas.',
-        ])}
-        <div className="qr-conns">
-          <div className="qr-conn qr-conn-main">
-            <header>
-              {real && igAccount?.profilePictureUrl
-                ? <img alt="" className="qr-conn-avatar" referrerPolicy="no-referrer" src={igAccount.profilePictureUrl} />
-                : <span className="qr-conn-icon">IG</span>}
-              <div>
-                <h4>Instagram{connection.connected ? ` · ${connection.handle}` : ''}</h4>
-                <small>
-                  {real && igLoading ? 'Verificando conexão…'
-                    : real && igAccount ? [igAccount.name, igAccount.followers != null ? `${formatNumber(igAccount.followers)} seguidores` : '', igAccount.mediaCount != null ? `${igAccount.mediaCount} posts` : ''].filter(Boolean).join(' · ')
-                      : connection.connected ? `Conta Business · ${connection.handle}` : 'Não conectado'}
-                </small>
-              </div>
-              <span className={`qr-status ${connection.connected ? 'qr-status-publicado' : 'qr-status-recusado'}`}>{connection.connected ? 'conectado' : 'desconectado'}</span>
-            </header>
-            <ul><li>Posts, carrosséis e Reels com as mídias originais</li><li>Insights de cada post e do perfil</li><li>Melhores horários do público</li><li>Publicação após a sua aprovação (próxima etapa)</li></ul>
-            {real ? (
-              <>
-                {igConfigured === false && (
-                  <p className="qr-warn">O app do Instagram ainda não foi configurado no servidor. O administrador do sistema precisa cadastrar o INSTAGRAM_APP_ID e o INSTAGRAM_APP_SECRET no Supabase.</p>
-                )}
-                {igError && <p className="qr-warn">{igError}</p>}
-                {canEdit && !igLoading && (igAccount ? (
-                  <div className="qr-row">
-                    <button className="button" disabled={igInsightsLoading} onClick={() => void loadInsights(true)} type="button">{igInsightsLoading ? 'Atualizando…' : 'Atualizar dados'}</button>
-                    <button className="button" disabled={igBusy} onClick={() => void connectInstagram()} type="button">Reconectar</button>
-                    <button className="button" disabled={igBusy} onClick={() => void disconnect()} type="button">Desconectar</button>
-                  </div>
-                ) : (
-                  <button className="button button-primary qr-connect" disabled={igBusy || igConfigured === false} onClick={() => void connectInstagram()} type="button">
-                    {igBusy ? 'Abrindo o Instagram…' : 'Conectar com o Instagram'}
-                  </button>
-                ))}
-                {!canEdit && !igAccount && <p className="muted">Peça a um administrador ou programador da empresa para conectar o Instagram.</p>}
-                <p className="qr-note">
-                  Login oficial da Meta. Funciona com contas profissionais (Empresa ou Criador de conteúdo). O token de acesso fica guardado só no servidor e é renovado automaticamente.
-                  {igAccount?.tokenExpiresAt ? ` Conexão válida até ${new Date(igAccount.tokenExpiresAt).toLocaleDateString('pt-BR')}.` : ''}
-                </p>
-              </>
-            ) : (
-              <>
-                {canEdit && (connection.connected ? (
-                  <button className="button" onClick={() => void disconnect()} type="button">Desconectar</button>
-                ) : (
-                  <form className="qr-row" onSubmit={(event) => {
-                    event.preventDefault();
-                    const value = new FormData(event.currentTarget).get('handle');
-                    const handle = typeof value === 'string' && value.trim() ? `@${value.trim().replace(/^@/, '')}` : '';
-                    if (handle) setDemoConnection({ connected: true, handle });
-                  }}>
-                    <input className="qr-input" name="handle" placeholder="@perfil" aria-label="Perfil do Instagram" required />
-                    <button className="button button-primary" type="submit">Conectar (demonstração)</button>
-                  </form>
-                ))}
-                <p className="qr-note">Modo demonstração: a conexão é simulada e os dados são de exemplo.</p>
-              </>
-            )}
+        {real && igAccount && canEdit && (
+          <div className="qr-row">
+            <button className="button" disabled={igInsightsLoading} onClick={() => void loadInsights(true)} type="button">{igInsightsLoading ? 'Atualizando…' : 'Atualizar dados do Instagram'}</button>
           </div>
-          {sources.map(([title, subtitle, items]) => (
-            <div key={title} className="qr-conn">
-              <header><span className="qr-conn-icon">{title.slice(0, 2)}</span><div><h4>{title}</h4><small>{subtitle}</small></div><span className="qr-status qr-status-recusado">em breve</span></header>
-              <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
-            </div>
-          ))}
-        </div>
+        )}
+        <WorkspaceConnections workspaceName={workspaceName} instagram={instagram} canManage={canEdit} embedded />
       </>
     );
   }

@@ -91,7 +91,8 @@ export async function isInstagramConfigured(): Promise<boolean> {
 export async function startInstagramConnect(workspaceId: string): Promise<void> {
   const url = new URL(window.location.href);
   ['instagram', 'instagram_msg'].forEach((param) => url.searchParams.delete(param));
-  url.searchParams.set('queue', '1');
+  // Volta para a mesma tela e para a mesma empresa (?workspace=slug) de onde a conexão começou.
+  if (!url.searchParams.has('connections')) url.searchParams.set('queue', '1');
   const result = await call<{ url: string }>({ action: 'start', workspaceId, returnUrl: url.toString() });
   window.location.assign(result.url);
 }
