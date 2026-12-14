@@ -88,9 +88,22 @@ function secretKey(): string {
   return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 }
 
+/**
+ * Cliente com a chave secreta (ignora o RLS). As chaves novas (sb_secret_…) não são JWT: só podem ir no
+ * cabeçalho apikey. O supabase-js também as manda em "Authorization: Bearer", e aí o banco recusa a
+ * consulta (Invalid JWT); este fetch tira esse cabeçalho quando ele é a própria chave secreta.
+ * O JWT do usuário (auth.getUser) continua passando.
+ */
 export function adminClient(): SupabaseClient {
-  return createClient(Deno.env.get('SUPABASE_URL')!, secretKey(), {
+  const key = secretKey();
+  const fetchWithApiKeyOnly: typeof fetch = (input, init) => {
+    const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+    if (key.startsWith('sb_') && headers.get('Authorization') === `Bearer ${key}`) headers.delete('Authorization');
+    return fetch(input, { ...init, headers });
+  };
+  return createClient(Deno.env.get('SUPABASE_URL')!, key, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: fetchWithApiKeyOnly },
   });
 }
 

@@ -23,9 +23,11 @@ function corsHeaders(req: Request): HeadersInit {
 type Admin = ReturnType<typeof adminClient>;
 
 async function roleFor(admin: Admin, userId: string, workspaceId: string): Promise<string | null> {
-  const { data: systemAdmin } = await admin.from('panel_admins').select('user_id').eq('user_id', userId).maybeSingle();
+  const { data: systemAdmin, error: adminError } = await admin.from('panel_admins').select('user_id').eq('user_id', userId).maybeSingle();
+  if (adminError) throw new IgError(`Não foi possível conferir o acesso (${adminError.message}).`, 500);
   if (systemAdmin) return 'system';
-  const { data: member } = await admin.from('workspace_members').select('role').eq('workspace_id', workspaceId).eq('user_id', userId).maybeSingle();
+  const { data: member, error: memberError } = await admin.from('workspace_members').select('role').eq('workspace_id', workspaceId).eq('user_id', userId).maybeSingle();
+  if (memberError) throw new IgError(`Não foi possível conferir o acesso (${memberError.message}).`, 500);
   return member?.role || null;
 }
 
