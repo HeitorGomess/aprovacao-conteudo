@@ -45,6 +45,10 @@ async function removeConnections(admin: ReturnType<typeof adminClient>, userId: 
 }
 
 Deno.serve(async (req) => {
+  // A Meta confere o endereço com GET ao salvar as configurações do app: responde 200 com as instruções.
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    return json({ ok: true, instrucoes: STATUS_PAGE });
+  }
   if (req.method !== 'POST') return json({ error: 'Método não permitido.' }, 405);
   const type = new URL(req.url).searchParams.get('tipo') || 'exclusao';
   const form = await req.formData().catch(() => null);
