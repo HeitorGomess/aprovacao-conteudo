@@ -1236,3 +1236,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .ig-post a:hover { text-decoration: underline; }
 @media (max-width: 900px) { .ig-results .qr-two { grid-template-columns: 1fr; } }
 .ap-status { text-transform: none; }
+.ap-actions .ap-publish { flex: 0 0 auto; min-width: 110px; border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.ap-confirm { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); font-size: 13px; }
+.ap-link { color: var(--accent); font-size: 12px; font-weight: 700; }

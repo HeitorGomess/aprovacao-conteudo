@@ -6,9 +6,9 @@ import WorkspaceConnections from './WorkspaceConnections';
 import { getHomeHref } from './BrandLockup';
 import { getContentImages, type Content } from '../features/content-approval/types';
 import { getChannelLabel } from '../features/content-approval/contentLabels';
-import { fetchApprovedContents, saveContent } from '../features/content-approval/contentService';
+import { fetchApprovedContents, prepareInstagramImages, saveContent } from '../features/content-approval/contentService';
 import { BEST_TIMES, WEEKDAY_NAMES, bestTimesFor, demoInsights, isoDateOffset } from '../features/queue-repost/queueData';
-import { getInstagramInsights, type InstagramInsights } from '../features/queue-repost/instagramService';
+import { getInstagramInsights, publishToInstagram, type InstagramInsights } from '../features/queue-repost/instagramService';
 import type { WorkspaceInstagram } from '../features/connections/useWorkspaceInstagram';
 import type { WorkspaceFacebook } from '../features/connections/useWorkspaceFacebook';
 
@@ -52,6 +52,8 @@ export default function AgendarPosts({ demoMode, workspaceId, workspaceName, con
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [toast, setToast] = useState('');
+  const [confirming, setConfirming] = useState('');
+  const [publishing, setPublishing] = useState('');
 
   const igAccount = instagram.account;
   const handle = demoMode ? '@perfil.exemplo' : igAccount ? `@${igAccount.username}` : '';
@@ -97,7 +99,7 @@ export default function AgendarPosts({ demoMode, workspaceId, workspaceName, con
     list.forEach((content) => byDay.set(content.date, [...(byDay.get(content.date) || []), content]));
     return Array.from(byDay.entries());
   }, [list]);
-  const scheduledCount = list.filter((content) => content.scheduledTime).length;
+  const scheduledCount = list.filter((content) => content.scheduledTime || content.publishedAt).length;
 
   /* ---------- Insights do Instagram ---------- */
   async function loadInsights(force = false) {
@@ -201,6 +203,38 @@ export default function AgendarPosts({ demoMode, workspaceId, workspaceName, con
     void persist(content, next, 'Programação cancelada');
   }
 
+  async function publishNow(content: Content) {
+    setConfirming('');
+    setPublishing(content.id);
+    setRowErrors((current) => ({ ...current, [content.id]: '' }));
+    try {
+      let publishedAt = new Date().toISOString();
+      let permalink = '';
+      if (!demoMode) {
+        const paths = await prepareInstagramImages(workspaceId, content);
+        const result = await publishToInstagram(workspaceId, paths, content.caption || '');
+        publishedAt = result.publishedAt;
+        permalink = result.permalink;
+      }
+      const next: Content = { ...content, publishedAt, updatedAt: new Date().toISOString() };
+      if (permalink) next.instagramPermalink = permalink;
+      // O post já está no Instagram: mesmo que salvar a marca falhe, a tela mostra que ele saiu.
+      try {
+        const saved = demoMode ? next : await saveContent(workspaceId, next, content);
+        setApproved((current) => current.map((item) => (item.id === saved.id ? saved : item)));
+        onContentSaved(saved);
+      } catch {
+        setApproved((current) => current.map((item) => (item.id === next.id ? next : item)));
+      }
+      setToast(demoMode ? 'Demonstração: nada foi publicado de verdade.' : `“${content.title}” publicado no Instagram!`);
+      if (!demoMode) void loadInsights(true);
+    } catch (reason) {
+      setRowErrors((current) => ({ ...current, [content.id]: reason instanceof Error ? reason.message : 'Não foi possível publicar.' }));
+    } finally {
+      setPublishing('');
+    }
+  }
+
   function renderSchedule() {
     if (listLoading && !list.length) return <div className="qr-empty"><strong>Carregando os conteúdos aprovados…</strong></div>;
     return (
@@ -236,9 +270,11 @@ export default function AgendarPosts({ demoMode, workspaceId, workspaceName, con
                 const images = getContentImages(content);
                 const suggestions = timesForDate(draft.date || content.date);
                 const changed = draft.date !== content.date || draft.time !== (content.scheduledTime || '');
-                const busy = Boolean(saving[content.id]);
+                const busy = Boolean(saving[content.id]) || publishing === content.id;
+                const canPublish = demoMode || (Boolean(igAccount) && images.length > 0);
+                const publishHint = demoMode ? '' : !igAccount ? 'Conecte o Instagram em Conexões para publicar.' : !images.length ? 'Adicione uma imagem ao conteúdo para publicar.' : '';
                 return (
-                  <article key={content.id} className={`ap-item${content.scheduledTime ? ' is-scheduled' : ''}`}>
+                  <article key={content.id} className={`ap-item${content.scheduledTime || content.publishedAt ? ' is-scheduled' : ''}`}>
                     <div className="ap-cover">
                       {images.length ? <AttachmentImage alt={`Capa de ${content.title}`} images={images} src={images[0]} triggerClassName="cover-image-trigger" /> : <span>{getChannelLabel(content.channel) || 'Sem capa'}</span>}
                     </div>
@@ -249,32 +285,51 @@ export default function AgendarPosts({ demoMode, workspaceId, workspaceName, con
                       </div>
                       <b className="ap-title">{content.title}</b>
                       {content.caption && <span className="ap-caption">{content.caption}</span>}
-                      <span className={`qr-status ap-status ${content.scheduledTime ? 'qr-status-agendado' : 'qr-status-pendente'}`}>
-                        {content.scheduledTime ? `Programado · ${new Date(`${content.date}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${content.scheduledTime}` : 'Sem hora definida'}
-                      </span>
+                      {content.publishedAt ? (
+                        <span className="qr-status ap-status qr-status-publicado">
+                          Publicado no Instagram · {new Date(content.publishedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      ) : (
+                        <span className={`qr-status ap-status ${content.scheduledTime ? 'qr-status-agendado' : 'qr-status-pendente'}`}>
+                          {content.scheduledTime ? `Programado · ${new Date(`${content.date}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${content.scheduledTime}` : 'Sem hora definida'}
+                        </span>
+                      )}
+                      {content.instagramPermalink && <a className="ap-link" href={content.instagramPermalink} rel="noreferrer" target="_blank">Ver no Instagram ↗</a>}
                     </div>
                     <div className="ap-when">
                       <div className="ap-fields">
-                        <label>Dia<input disabled={!canEdit || busy} min={today} onChange={(event) => setDraft(content, { date: event.target.value })} type="date" value={draft.date} /></label>
-                        <label>Hora<input disabled={!canEdit || busy} onChange={(event) => setDraft(content, { time: event.target.value })} step={300} type="time" value={draft.time} /></label>
+                        <label>Dia<input disabled={!canEdit || busy || Boolean(content.publishedAt)} min={today} onChange={(event) => setDraft(content, { date: event.target.value })} type="date" value={draft.date} /></label>
+                        <label>Hora<input disabled={!canEdit || busy || Boolean(content.publishedAt)} onChange={(event) => setDraft(content, { time: event.target.value })} step={300} type="time" value={draft.time} /></label>
                       </div>
                       <div className="ap-suggest" role="group" aria-label={`Melhores horários para ${content.title}`}>
                         <small>Melhores horários de {WEEKDAY_NAMES[new Date(`${draft.date || content.date}T12:00:00`).getDay()]}:</small>
                         {suggestions.map((time) => (
-                          <button key={time} aria-pressed={draft.time === time} className="qr-chip" disabled={!canEdit || busy} onClick={() => setDraft(content, { time })} type="button">{time}</button>
+                          <button key={time} aria-pressed={draft.time === time} className="qr-chip" disabled={!canEdit || busy || Boolean(content.publishedAt)} onClick={() => setDraft(content, { time })} type="button">{time}</button>
                         ))}
                       </div>
-                      {canEdit && (
+                      {canEdit && !content.publishedAt && (confirming === content.id ? (
+                        <div className="ap-confirm" role="group" aria-label="Confirmar publicação">
+                          <span>Publicar agora em <b>{handle}</b>?</span>
+                          <div className="ap-actions">
+                            <button className="button" onClick={() => setConfirming('')} type="button">Cancelar</button>
+                            <button className="button button-primary" onClick={() => void publishNow(content)} type="button">Sim, publicar</button>
+                          </div>
+                        </div>
+                      ) : (
                         <div className="ap-actions">
                           {content.scheduledTime && !changed ? (
                             <button className="button" disabled={busy} onClick={() => unschedule(content)} type="button">Cancelar programação</button>
                           ) : (
                             <button className="button button-primary" disabled={busy || !draft.time} onClick={() => schedule(content)} type="button">
-                              {busy ? 'Salvando…' : content.scheduledTime ? 'Salvar alteração' : draft.time ? `Programar às ${draft.time}` : 'Programar'}
+                              {saving[content.id] ? 'Salvando…' : content.scheduledTime ? 'Salvar alteração' : draft.time ? `Programar às ${draft.time}` : 'Programar'}
                             </button>
                           )}
+                          <button className="button ap-publish" disabled={busy || !canPublish} onClick={() => setConfirming(content.id)} title={publishHint || undefined} type="button">
+                            {publishing === content.id ? 'Publicando…' : 'Publicar'}
+                          </button>
                         </div>
-                      )}
+                      ))}
+                      {canEdit && !content.publishedAt && publishHint && <small className="muted">{publishHint}</small>}
                       {rowErrors[content.id] && <p className="form-error" role="alert">{rowErrors[content.id]}</p>}
                     </div>
                   </article>
@@ -284,7 +339,7 @@ export default function AgendarPosts({ demoMode, workspaceId, workspaceName, con
           ))}
         </div>
         {list.length > 0 && (
-          <p className="qr-note">O dia e a hora ficam salvos no planejamento e toda a equipe vê. A publicação automática no Instagram ainda não está ligada: no horário programado, publique pelo app do Instagram.</p>
+          <p className="qr-note">O dia e a hora ficam salvos no planejamento e toda a equipe vê. O botão Publicar envia na hora para o Instagram; a publicação automática no horário programado ainda não está ligada.</p>
         )}
       </>
     );

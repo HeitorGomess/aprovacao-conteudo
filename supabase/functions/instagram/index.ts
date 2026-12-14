@@ -4,6 +4,7 @@
 //   start       → returns the Instagram authorization URL (admins/programadores of the workspace)
 //   disconnect  → removes the account and its token from the workspace
 //   insights    → profile, media insights, account totals, daily series, follower demographics and best times
+//   publish     → publishes JPEG images already uploaded to the post-images bucket (1 = photo, 2–10 = carousel)
 // Deployed with verify_jwt = false and authorized in code (works with the new publishable keys).
 import {
   IgError,
@@ -319,6 +320,67 @@ async function buildInsights(admin: ReturnType<typeof adminClient>, workspaceId:
   };
 }
 
+const POST_IMAGES_BUCKET = 'post-images';
+const CAPTION_LIMIT = 2200;
+
+async function igPost<T = Record<string, unknown>>(url: string, params: Record<string, string>): Promise<T> {
+  return igFetch<T>(url, { method: 'POST', body: new URLSearchParams(params) });
+}
+
+/** Waits until Instagram finishes processing a media container (images usually take a few seconds). */
+async function waitForContainer(api: IgApi, token: string, containerId: string): Promise<void> {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const body = await igFetch<{ status_code?: string; status?: string }>(
+      `${api.base}/${containerId}?fields=status_code,status&access_token=${encodeURIComponent(token)}`,
+    );
+    if (body.status_code === 'FINISHED' || body.status_code === 'PUBLISHED') return;
+    if (body.status_code === 'ERROR' || body.status_code === 'EXPIRED') {
+      throw new IgError(`O Instagram recusou a imagem (${body.status || body.status_code}). Use imagens JPG entre 4:5 e 1,91:1.`, 422);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  throw new IgError('O Instagram demorou demais para processar as imagens. Tente de novo em instantes.', 504);
+}
+
+async function publishImages(admin: ReturnType<typeof adminClient>, workspaceId: string, imagePaths: string[], caption: string) {
+  const token = await getFreshToken(admin, workspaceId);
+  const { data: row } = await admin.from('instagram_accounts').select('ig_user_id, api_host').eq('workspace_id', workspaceId).maybeSingle();
+  const api = igApi(row?.api_host, row?.ig_user_id || '');
+  const node = row?.ig_user_id || api.node;
+
+  const { data: signed, error } = await admin.storage.from(POST_IMAGES_BUCKET).createSignedUrls(imagePaths, 60 * 60);
+  if (error) throw new IgError(`Não foi possível preparar as imagens (${error.message}).`, 500);
+  const urls = (signed || []).map((item) => item.signedUrl).filter(Boolean) as string[];
+  if (urls.length !== imagePaths.length) throw new IgError('Alguma imagem do conteúdo não foi encontrada.', 404);
+
+  let creationId: string;
+  if (urls.length === 1) {
+    const container = await igPost<{ id: string }>(`${api.base}/${node}/media`, { image_url: urls[0], caption, access_token: token });
+    creationId = container.id;
+  } else {
+    const children: string[] = [];
+    for (const url of urls) {
+      const child = await igPost<{ id: string }>(`${api.base}/${node}/media`, { image_url: url, is_carousel_item: 'true', access_token: token });
+      children.push(child.id);
+    }
+    for (const child of children) await waitForContainer(api, token, child);
+    const container = await igPost<{ id: string }>(`${api.base}/${node}/media`, { media_type: 'CAROUSEL', children: children.join(','), caption, access_token: token });
+    creationId = container.id;
+  }
+  await waitForContainer(api, token, creationId);
+  const published = await igPost<{ id: string }>(`${api.base}/${node}/media_publish`, { creation_id: creationId, access_token: token });
+  let permalink = '';
+  try {
+    const media = await igFetch<{ permalink?: string }>(`${api.base}/${published.id}?fields=permalink&access_token=${encodeURIComponent(token)}`);
+    permalink = media.permalink || '';
+  } catch { /* the post is live even without the link */ }
+
+  // As cópias em JPG só existiam para o Instagram buscar; os resultados passam a incluir o post novo.
+  await admin.storage.from(POST_IMAGES_BUCKET).remove(imagePaths).catch(() => undefined);
+  await admin.from('instagram_cache').delete().eq('workspace_id', workspaceId);
+  return { mediaId: published.id, permalink, publishedAt: new Date().toISOString() };
+}
+
 Deno.serve(async (req) => {
   const cors = corsHeaders(req);
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -390,6 +452,19 @@ Deno.serve(async (req) => {
       const payload = await buildInsights(admin, workspaceId);
       await admin.from('instagram_cache').upsert({ workspace_id: workspaceId, payload, fetched_at: payload.fetchedAt });
       return json(payload, 200, cors);
+    }
+
+    if (action === 'publish') {
+      if (!canManage) throw new IgError('Somente administradores e programadores publicam no Instagram.', 403);
+      const imagePaths: string[] = Array.isArray(body.imagePaths) ? body.imagePaths.map(String) : [];
+      const pathPattern = new RegExp(`^${workspaceId}/[0-9a-f-]{36}\\.jpg$`, 'i');
+      if (!imagePaths.length) throw new IgError('O conteúdo não tem imagem para publicar.');
+      if (imagePaths.length > 10) throw new IgError('O Instagram aceita no máximo 10 imagens por carrossel.');
+      if (!imagePaths.every((path) => pathPattern.test(path))) throw new IgError('Imagem inválida.');
+      const caption = String(body.caption || '');
+      if (caption.length > CAPTION_LIMIT) throw new IgError(`A legenda passa de ${CAPTION_LIMIT} caracteres, o limite do Instagram.`);
+      console.log('instagram publish', JSON.stringify({ workspaceId, images: imagePaths.length }));
+      return json(await publishImages(admin, workspaceId, imagePaths, caption), 200, cors);
     }
 
     throw new IgError('Ação desconhecida.');
