@@ -57,10 +57,15 @@ export function appConfig() {
  */
 export const FB_GRAPH_BASE = `https://graph.facebook.com/${Deno.env.get('FACEBOOK_GRAPH_VERSION') || 'v24.0'}`;
 
+/** IDs da Meta são só números: tira espaços, aspas e quebras de linha coladas junto no Supabase. */
+export function metaId(name: string): string {
+  return (Deno.env.get(name) || '').replace(/[^0-9]/g, '');
+}
+
 export function unifiedConfig() {
-  const appId = Deno.env.get('FACEBOOK_APP_ID') || '';
-  const appSecret = Deno.env.get('FACEBOOK_APP_SECRET') || '';
-  const configId = Deno.env.get('INSTAGRAM_LOGIN_CONFIG_ID') || '';
+  const appId = metaId('FACEBOOK_APP_ID');
+  const appSecret = (Deno.env.get('FACEBOOK_APP_SECRET') || '').trim();
+  const configId = metaId('INSTAGRAM_LOGIN_CONFIG_ID');
   const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
   return {
     appId,
