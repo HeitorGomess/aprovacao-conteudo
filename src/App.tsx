@@ -64,7 +64,7 @@ const ContentForm = lazy(() => import('./components/ContentForm'));
 const ReviewDecisionModal = lazy(() => import('./components/ReviewDecisionModal'));
 const UserProfilePage = lazy(() => import('./components/UserProfilePage'));
 const WorkspaceTeamDashboard = lazy(() => import('./components/WorkspaceTeamDashboard'));
-const QueueRepost = lazy(() => import('./components/QueueRepost'));
+const AgendarPosts = lazy(() => import('./components/AgendarPosts'));
 
 const statusLabels = STATUS_LABELS;
 const statuses = STATUSES;
@@ -210,7 +210,7 @@ function App() {
   }, [activeWorkspace?.id]);
 
   // Regra das conexões: as redes sociais são da empresa ativa. Trocar de empresa troca as conexões,
-  // e todas as ferramentas (Queue Repost, programação dos planejados, resultados) usam esta mesma conexão.
+  // e todas as ferramentas (Agendar posts, resultados) usam esta mesma conexão.
   const workspaceInstagram = useWorkspaceInstagram(activeWorkspace?.id || (demoMode ? 'demo-workspace' : ''), demoMode);
   const workspaceFacebook = useWorkspaceFacebook(activeWorkspace?.id || (demoMode ? 'demo-workspace' : ''), demoMode);
 
@@ -571,6 +571,12 @@ function App() {
     setFormOpen(false);
     setEditing(null);
     setError('');
+  }
+
+  function handleScheduledContent(saved: Content) {
+    setContents((current) => current.some((item) => item.id === saved.id)
+      ? current.map((item) => (item.id === saved.id ? saved : item))
+      : current);
   }
 
   async function handleDelete(content: Content) {
@@ -956,7 +962,7 @@ function App() {
           demoMode={demoMode}
           onExitDemo={exitDemoMode}
           onBack={() => navigateBackFromWorkspacePage('admin')}
-          onOpenQueueRepost={() => navigateToRoute('queue')}
+          onOpenScheduler={() => navigateToRoute('queue')}
         />
       </Suspense>
     );
@@ -992,7 +998,8 @@ function App() {
           onChangeWorkspace={handleWorkspaceChange}
           onCreateWorkspace={handleCreateWorkspace}
           onManageTeam={() => navigateToRoute('team')}
-          onOpenQueueRepost={() => navigateToRoute('queue')}
+          onOpenPlanning={() => navigateToRoute('dashboard')}
+          onOpenScheduler={() => navigateToRoute('queue')}
           onOpenPanel={openPanelPage}
           onOpenSettings={() => undefined}
           onSignOut={() => demoMode ? exitDemoMode() : void handleLogout()}
@@ -1066,7 +1073,8 @@ function App() {
           onOpenSection={(section) => navigateToRoute(section === 'connections' ? 'connections' : 'team')}
           instagram={workspaceInstagram}
           facebook={workspaceFacebook}
-          onOpenQueueRepost={() => navigateToRoute('queue')}
+          onOpenPlanning={() => navigateToRoute('dashboard')}
+          onOpenScheduler={() => navigateToRoute('queue')}
         />
       </Suspense>
     );
@@ -1107,11 +1115,10 @@ function App() {
               workspaces={workspaces}
               activeWorkspaceId={activeWorkspace.id}
               canManage={false}
-              canCreateWorkspace={!isWorkspaceAdmin || activeRole === 'administrador'}
               onChange={handleWorkspaceChange}
-              onCreateWorkspace={handleCreateWorkspace}
-              onOpenQueueRepost={() => navigateToRoute(queueView ? 'dashboard' : 'queue')}
-              queueRepostActive={queueView}
+              onOpenPlanning={() => navigateToRoute('dashboard')}
+              onOpenScheduler={() => navigateToRoute('queue')}
+              activeTool={queueView ? 'scheduler' : 'planning'}
             />
           )}
         </div>
@@ -1143,6 +1150,7 @@ function App() {
             avatarUrl={typeof session?.user.user_metadata?.avatar_url === 'string' ? session.user.user_metadata.avatar_url : ''}
             onOpenSettings={openProfileSettings}
             onManageCompany={canManageWorkspace ? () => navigateToRoute('team') : undefined}
+            onCreateWorkspace={!isWorkspaceAdmin || activeRole === 'administrador' ? handleCreateWorkspace : undefined}
             onSignOut={() => demoMode ? exitDemoMode() : void handleLogout()}
           />
         </div>
@@ -1162,14 +1170,15 @@ function App() {
       )}
 
       {queueView ? (
-        <Suspense fallback={<p className="muted">Carregando o Queue Repost…</p>}>
-          <QueueRepost
+        <Suspense fallback={<p className="muted">Carregando Agendar posts…</p>}>
+          <AgendarPosts
             demoMode={demoMode}
             workspaceId={activeWorkspace?.id || 'demo-workspace'}
             workspaceName={activeWorkspace ? getWorkspaceDisplayName(activeWorkspace) : 'Space Social'}
             contents={contents}
             canEdit={!isReviewer}
             onOpenPlanning={() => navigateToRoute('dashboard')}
+            onContentSaved={handleScheduledContent}
             instagram={workspaceInstagram}
             facebook={workspaceFacebook}
           />

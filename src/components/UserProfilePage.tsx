@@ -20,7 +20,8 @@ interface UserProfilePageProps {
   onChangeWorkspace: (workspaceId: string) => void;
   onCreateWorkspace: (name: string) => Promise<void>;
   onManageTeam: () => void;
-  onOpenQueueRepost?: () => void;
+  onOpenScheduler?: () => void;
+  onOpenPlanning?: () => void;
   onOpenPanel: () => void;
   onOpenSettings: () => void;
   onSignOut: () => void;
@@ -58,7 +59,8 @@ export default function UserProfilePage({
   onChangeWorkspace,
   onCreateWorkspace,
   onManageTeam,
-  onOpenQueueRepost,
+  onOpenScheduler,
+  onOpenPlanning,
   onOpenPanel,
   onOpenSettings,
   onSignOut,
@@ -148,8 +150,8 @@ export default function UserProfilePage({
               activeWorkspaceId={activeWorkspaceId}
               canManage={false}
               onChange={onChangeWorkspace}
-              onCreateWorkspace={onCreateWorkspace}
-              onOpenQueueRepost={onOpenQueueRepost}
+              onOpenPlanning={onOpenPlanning}
+              onOpenScheduler={onOpenScheduler}
             />
           )}
         </div>
@@ -160,6 +162,7 @@ export default function UserProfilePage({
             avatarUrl={preview || avatarUrl}
             onOpenSettings={onOpenSettings}
             onManageCompany={canManage ? onManageTeam : undefined}
+            onCreateWorkspace={onCreateWorkspace}
             onSignOut={onSignOut}
           />
         </div>

@@ -53,14 +53,14 @@ Enquanto o SQL não for executado, o painel continua salvando as imagens dentro 
 
 No navegador, o `index.html` define uma Content Security Policy que só permite scripts do próprio site e conexões com o Supabase do projeto. O app se recusa a abrir dentro de um iframe, e links de conteúdo só são exibidos se forem `http` ou `https`.
 
-## Queue Repost e Instagram
+## Agendar posts e Instagram
 
-O **Queue Repost** (botão ao lado de **+ Nova empresa**) sugere reposts dos melhores posts do perfil e programa os conteúdos aprovados nos melhores horários do público. No modo demonstração (`?demo=1`) tudo usa dados de exemplo; na versão normal ele lê o Instagram conectado a cada empresa.
+**Agendar posts** (botão ao lado de **Planejamento**, no topo) lista todos os conteúdos **aprovados** do planejamento, de hoje em diante, agrupados por dia. O dia já vem do planejamento e você escolhe a hora (com sugestões dos melhores horários do perfil); a hora fica salva no próprio conteúdo (`scheduledTime`). A aba **Resultados** mostra os insights do Instagram em linguagem simples (alcance diário, novos seguidores, melhores horários, desempenho por formato, público por idade/gênero/cidade e todas as publicações) e atualiza sozinha a cada 30 minutos. **Nova empresa** fica no menu do perfil, acima de **Gerenciar empresa**. No modo demonstração (`?demo=1`) tudo usa dados de exemplo.
 
 ### Regra das conexões (por empresa)
 
 - Cada empresa (workspace) tem as **próprias** redes sociais conectadas. Ao trocar de empresa no seletor do topo, as conexões trocam junto.
-- A conexão é da empresa, não de uma ferramenta: o Instagram conectado vale para **todas** as ferramentas dela (Queue Repost, programação dos planejados, resultados e, depois, agendamento e publicação direta).
+- A conexão é da empresa, não de uma ferramenta: o Instagram conectado vale para **todas** as ferramentas dela (Agendar posts, resultados e, depois, publicação direta).
 - Uma mesma conta do Instagram só pode estar conectada a **uma** empresa (índice único em `instagram_accounts.ig_user_id`; o retorno do login recusa a conta se ela já estiver em outra empresa).
 - As conexões ficam em **Perfil → Gerenciar empresa → Conexões** (`?connections=1`), ao lado de "Equipe e configuração". Lá estão o Instagram, as próximas redes (Facebook, TikTok, LinkedIn) e os CRMs, cada um com o ícone oficial da marca. No código, todas as ferramentas usam o hook `useWorkspaceInstagram` (`src/features/connections/`), chamado uma vez no `App`.
 
@@ -84,7 +84,7 @@ Se a conexão falhar, os logs da função `instagram-callback` mostram a linha `
 
 **Apps antigos (login do Instagram):** sem os segredos acima, o código usa a Configuração da API com login do Instagram, com `INSTAGRAM_APP_ID` e `INSTAGRAM_APP_SECRET` e os escopos `instagram_business_basic`, `instagram_business_manage_insights` e `instagram_business_content_publish`.
 
-Depois disso, em **Queue Repost → Conexões**, administradores e programadores da empresa clicam em **Conectar com o Instagram**. O melhor horário vem dos seguidores online por hora (contas com 100+ seguidores) ou, na falta dele, do engajamento dos próprios posts. A publicação automática dos reposts aprovados é a próxima etapa.
+Depois disso, em **Agendar posts → Conexões**, administradores e programadores da empresa clicam em **Conectar com o Instagram**. O melhor horário vem dos seguidores online por hora (contas com 100+ seguidores) ou, na falta dele, do engajamento dos próprios posts. A publicação automática no horário programado é a próxima etapa.
 
 ## Facebook (Página da empresa)
 

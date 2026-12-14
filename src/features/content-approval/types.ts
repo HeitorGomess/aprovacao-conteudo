@@ -67,10 +67,12 @@ export interface Content {
   additionalImages?: string[];
   history: StatusChange[];
   reviewComments?: ReviewComment[];
+  /** "HH:mm" chosen in Agendar posts; the day is the content's own date. */
+  scheduledTime?: string;
   updatedAt: string;
 }
 
-export type ContentFormData = Omit<Content, 'id' | 'history' | 'updatedAt'>;
+export type ContentFormData = Omit<Content, 'id' | 'history' | 'updatedAt' | 'scheduledTime'>;
 
 export const MAX_CONTENT_IMAGES = 20;
 

@@ -1,9 +1,9 @@
-// Queue Repost ↔ Instagram (API with Instagram Login).
+// Agendar posts ↔ Instagram (API with Instagram Login or the unified Facebook login).
 // POST { action, workspaceId, ... } with the user's Supabase session (Authorization: Bearer <jwt>).
 //   status      → whether the Instagram app secrets are configured on the server
 //   start       → returns the Instagram authorization URL (admins/programadores of the workspace)
 //   disconnect  → removes the account and its token from the workspace
-//   insights    → profile, recent media with insights, account totals and the audience's best times
+//   insights    → profile, media insights, account totals, daily series, follower demographics and best times
 // Deployed with verify_jwt = false and authorized in code (works with the new publishable keys).
 import {
   IgError,
@@ -224,6 +224,48 @@ async function accountTotals(api: IgApi, token: string, since: number, until: nu
   return totals;
 }
 
+type DailyPoint = { date: string; value: number };
+
+/** Daily series (one point per day, São Paulo date) for metrics that still answer with period=day time series. */
+async function dailySeries(api: IgApi, token: string, metric: string, since: number, until: number): Promise<DailyPoint[]> {
+  const body: { data?: Array<{ values?: Array<{ value?: unknown; end_time?: string }> }> } = await igFetch(
+    `${api.base}/${api.node}/insights?metric=${metric}&period=day&since=${since}&until=${until}&access_token=${encodeURIComponent(token)}`,
+  );
+  return (body.data?.[0]?.values || [])
+    .filter((point) => point.end_time && typeof point.value === 'number')
+    .map((point) => {
+      const local = new Date(new Date(point.end_time as string).getTime() + TIMEZONE_OFFSET_HOURS * 3600 * 1000 - 3600 * 1000);
+      return { date: local.toISOString().slice(0, 10), value: point.value as number };
+    });
+}
+
+type Demographic = { label: string; value: number };
+const DEMOGRAPHIC_BREAKDOWNS = ['age', 'gender', 'city', 'country'] as const;
+
+/** Followers by age, gender, city and country (Instagram only answers for accounts with 100+ followers). */
+async function followerDemographics(api: IgApi, token: string, warnings: string[]): Promise<Record<string, Demographic[]>> {
+  const result: Record<string, Demographic[]> = {};
+  const read = async (breakdown: string, timeframe: string) => {
+    const body: { data?: Array<{ total_value?: { breakdowns?: Array<{ results?: Array<{ dimension_values?: string[]; value?: number }> }> } }> } = await igFetch(
+      `${api.base}/${api.node}/insights?metric=follower_demographics&period=lifetime&metric_type=total_value&breakdown=${breakdown}${timeframe}&access_token=${encodeURIComponent(token)}`,
+    );
+    return (body.data?.[0]?.total_value?.breakdowns?.[0]?.results || [])
+      .map((item) => ({ label: String(item.dimension_values?.[0] || ''), value: Number(item.value || 0) }))
+      .filter((item) => item.label && item.value > 0)
+      .sort((a, b) => b.value - a.value);
+  };
+  let failed = 0;
+  await Promise.all(DEMOGRAPHIC_BREAKDOWNS.map(async (breakdown) => {
+    try {
+      result[breakdown] = await read(breakdown, '');
+    } catch {
+      try { result[breakdown] = await read(breakdown, '&timeframe=this_month'); } catch { failed += 1; }
+    }
+  }));
+  if (failed === DEMOGRAPHIC_BREAKDOWNS.length) warnings.push('O Instagram não liberou o perfil do público (idade, gênero e cidades). Esse dado só aparece para contas com 100+ seguidores.');
+  return result;
+}
+
 async function buildInsights(admin: ReturnType<typeof adminClient>, workspaceId: string) {
   const token = await getFreshToken(admin, workspaceId);
   const { data: row } = await admin.from('instagram_accounts').select('ig_user_id, api_host').eq('workspace_id', workspaceId).maybeSingle();
@@ -250,6 +292,12 @@ async function buildInsights(admin: ReturnType<typeof adminClient>, workspaceId:
   ]);
   if (!Object.keys(current).length) warnings.push('O Instagram não devolveu as métricas da conta para os últimos 30 dias.');
 
+  const [reachDaily, followersDaily, demographics] = await Promise.all([
+    dailySeries(api, token, 'reach', now - 30 * day, now).catch(() => [] as DailyPoint[]),
+    dailySeries(api, token, 'follower_count', now - 30 * day, now).catch(() => [] as DailyPoint[]),
+    followerDemographics(api, token, warnings),
+  ]);
+
   return {
     fetchedAt: new Date().toISOString(),
     profile: {
@@ -265,6 +313,8 @@ async function buildInsights(admin: ReturnType<typeof adminClient>, workspaceId:
     bestTimes: bestTimes(grid),
     account: { current, previous },
     media,
+    daily: { reach: reachDaily, followers: followersDaily },
+    demographics,
     warnings,
   };
 }

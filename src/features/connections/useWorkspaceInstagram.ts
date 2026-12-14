@@ -9,7 +9,7 @@ import {
 
 /**
  * Regra das conexões: cada empresa (workspace) tem as próprias redes sociais conectadas.
- * O Instagram conectado numa empresa vale para todas as ferramentas dela (Queue Repost,
+ * O Instagram conectado numa empresa vale para todas as ferramentas dela (Agendar posts,
  * programação e agendamento dos posts do planejamento, resultados) e nunca aparece em outra empresa.
  */
 export interface WorkspaceInstagram {

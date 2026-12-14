@@ -88,6 +88,22 @@ export async function fetchContents(workspaceId: string, month: Date): Promise<C
   return contents;
 }
 
+/** Every approved content from `fromDate` on (any month), in date order: the list of Agendar posts. */
+export async function fetchApprovedContents(workspaceId: string, fromDate: string): Promise<Content[]> {
+  const { data, error } = await supabase
+    .from('posts')
+    .select('id,data')
+    .eq('workspace_id', workspaceId)
+    .eq('data->>status', 'aprovado')
+    .gte('data->>date', fromDate)
+    .order('data->>date');
+
+  if (error) throw error;
+  const contents = ((data ?? []) as ContentMonthRow[]).map((row) => ({ ...row.data, id: row.id }));
+  await resolveImageUrls(contents.flatMap((content) => getContentImages(content))).catch(() => undefined);
+  return contents;
+}
+
 // ---------------------------------------------------------------------------
 // Content images
 //

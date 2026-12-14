@@ -10,13 +10,13 @@ interface WorkspaceConnectionsProps {
   instagram: WorkspaceInstagram;
   facebook?: WorkspaceFacebook;
   canManage: boolean;
-  /** Smaller header when shown inside another page (Queue Repost). */
+  /** Smaller header when shown inside another page (Agendar posts). */
   embedded?: boolean;
-  onOpenQueueRepost?: () => void;
+  onOpenScheduler?: () => void;
 }
 
 const TOOLS: Array<[string, string, 'ativo' | 'em breve']> = [
-  ['Queue Repost', 'Lê os posts, os insights e os melhores horários do perfil para sugerir reposts.', 'ativo'],
+  ['Agendar posts', 'Usa os melhores horários do perfil para programar os conteúdos aprovados e mostra todos os resultados do Instagram.', 'ativo'],
   ['Programar planejados', 'Usa os melhores horários desta conta para programar os conteúdos aprovados.', 'ativo'],
   ['Agendar e publicar do planejamento', 'Publicar direto no Instagram os posts agendados no calendário da empresa.', 'em breve'],
   ['Resultados', 'Métricas do perfil e de cada publicação desta empresa.', 'ativo'],
@@ -34,7 +34,7 @@ const LEAD_SOURCES: Array<[NetworkId, string, string, string[]]> = [
   ['link', 'Link da bio', 'Links com UTM', ['Cliques por link', 'Qual post estava em destaque quando o lead chegou']],
 ];
 
-export default function WorkspaceConnections({ workspaceName, instagram, facebook, canManage, embedded = false, onOpenQueueRepost }: WorkspaceConnectionsProps) {
+export default function WorkspaceConnections({ workspaceName, instagram, facebook, canManage, embedded = false, onOpenScheduler }: WorkspaceConnectionsProps) {
   const { account, loading, error, configured, busy, demo } = instagram;
   const handle = account ? `@${account.username}` : '';
 
@@ -123,7 +123,7 @@ export default function WorkspaceConnections({ workspaceName, instagram, faceboo
                 <li key={title}>
                   <span className={`qr-status ${state === 'ativo' ? 'qr-status-agendado' : 'qr-status-recusado'}`}>{state}</span>
                   <div><b>{title}</b><small>{text}</small></div>
-                  {title === 'Queue Repost' && onOpenQueueRepost && <button className="button" onClick={onOpenQueueRepost} type="button">Abrir</button>}
+                  {title === 'Agendar posts' && onOpenScheduler && <button className="button" onClick={onOpenScheduler} type="button">Abrir</button>}
                 </li>
               ))}
             </ul>
