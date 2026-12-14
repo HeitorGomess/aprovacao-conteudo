@@ -3,7 +3,7 @@
 //   FACEBOOK_APP_ID       Meta app ID (App settings → Basic)
 //   FACEBOOK_APP_SECRET   Meta app secret (never in the browser)
 // Optional: FACEBOOK_LOGIN_CONFIG_ID (Facebook Login for Business configuration), FACEBOOK_GRAPH_VERSION.
-import { IgError } from './instagram.ts';
+import { IgError, metaId } from './instagram.ts';
 
 export const FB_GRAPH_VERSION = Deno.env.get('FACEBOOK_GRAPH_VERSION') || 'v24.0';
 export const FB_GRAPH = `https://graph.facebook.com/${FB_GRAPH_VERSION}`;
@@ -17,13 +17,13 @@ export const FB_SCOPES = [
 export const PAGE_FIELDS = 'id,name,category,link,picture{url},followers_count,fan_count';
 
 export function fbConfig() {
-  const appId = Deno.env.get('FACEBOOK_APP_ID') || '';
-  const appSecret = Deno.env.get('FACEBOOK_APP_SECRET') || '';
+  const appId = metaId('FACEBOOK_APP_ID');
+  const appSecret = (Deno.env.get('FACEBOOK_APP_SECRET') || '').trim();
   const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
   return {
     appId,
     appSecret,
-    loginConfigId: Deno.env.get('FACEBOOK_LOGIN_CONFIG_ID') || '',
+    loginConfigId: metaId('FACEBOOK_LOGIN_CONFIG_ID'),
     configured: Boolean(appId && appSecret),
     redirectUri: `${supabaseUrl}/functions/v1/facebook-callback`,
   };

@@ -303,6 +303,8 @@ Deno.serve(async (req) => {
       const { error } = await admin.from('instagram_oauth_states').insert({ state, workspace_id: workspaceId, user_id: user.id, return_url: returnUrl });
       if (error) throw error;
       if (unified.configured) {
+        // Só tamanhos (nunca valores): ID do app tem 15-16 dígitos; 32 caracteres é a chave secreta colada no lugar errado.
+        console.log('instagram start unified', JSON.stringify({ appIdLength: (Deno.env.get('FACEBOOK_APP_ID') || '').length, configIdLength: unified.configId.length }));
         // Login unificado: Login do Facebook para Empresas com a configuração que inclui a conta do Instagram.
         const url = new URL(`https://www.facebook.com/${(Deno.env.get('FACEBOOK_GRAPH_VERSION') || 'v24.0')}/dialog/oauth`);
         url.searchParams.set('client_id', unified.appId);
