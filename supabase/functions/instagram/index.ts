@@ -6,7 +6,6 @@
 //   insights    → profile, recent media with insights, account totals and the audience's best times
 // Deployed with verify_jwt = false and authorized in code (works with the new publishable keys).
 import {
-  GRAPH,
   IgError,
   SCOPES,
   adminClient,
@@ -14,7 +13,10 @@ import {
   appConfig,
   fetchProfile,
   getFreshToken,
+  igApi,
   igFetch,
+  unifiedConfig,
+  type IgApi,
   isAllowedReturnUrl,
   json,
 } from '../_shared/instagram.ts';
@@ -79,10 +81,10 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
   return results;
 }
 
-async function loadMedia(token: string, warnings: string[]): Promise<MediaItem[]> {
+async function loadMedia(api: IgApi, token: string, warnings: string[]): Promise<MediaItem[]> {
   const fields = 'id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count';
   const raw: Array<Record<string, unknown>> = [];
-  let url: string | null = `${GRAPH}/me/media?fields=${fields}&limit=50&access_token=${encodeURIComponent(token)}`;
+  let url: string | null = `${api.base}/${api.node}/media?fields=${fields}&limit=50&access_token=${encodeURIComponent(token)}`;
   for (let page = 0; url && page < 2; page += 1) {
     const body: { data?: Array<Record<string, unknown>>; paging?: { next?: string } } = await igFetch(url);
     raw.push(...(body.data || []));
@@ -102,7 +104,7 @@ async function loadMedia(token: string, warnings: string[]): Promise<MediaItem[]
     ];
     for (const metric of attempts) {
       try {
-        const body: { data?: Array<Record<string, unknown>> } = await igFetch(`${GRAPH}/${media.id}/insights?metric=${metric}&access_token=${encodeURIComponent(token)}`);
+        const body: { data?: Array<Record<string, unknown>> } = await igFetch(`${api.base}/${media.id}/insights?metric=${metric}&access_token=${encodeURIComponent(token)}`);
         for (const item of body.data || []) metrics[String(item.name)] = metricValue(item);
         break;
       } catch {
@@ -141,11 +143,11 @@ function emptyGrid(): number[][] {
   return Array.from({ length: WEEKDAYS }, () => new Array(24).fill(0));
 }
 
-async function audienceHeatmap(token: string, media: MediaItem[], warnings: string[]): Promise<{ grid: number[][]; source: string }> {
+async function audienceHeatmap(api: IgApi, token: string, media: MediaItem[], warnings: string[]): Promise<{ grid: number[][]; source: string }> {
   // 1) Seguidores online por hora (últimos 30 dias). Requer 100+ seguidores.
   try {
     const body: { data?: Array<{ values?: Array<{ value?: Record<string, number>; end_time?: string }> }> } = await igFetch(
-      `${GRAPH}/me/insights?metric=online_followers&period=lifetime&access_token=${encodeURIComponent(token)}`,
+      `${api.base}/${api.node}/insights?metric=online_followers&period=lifetime&access_token=${encodeURIComponent(token)}`,
     );
     const grid = emptyGrid();
     const counts = emptyGrid();
@@ -204,11 +206,11 @@ function bestTimes(grid: number[][]): string[][] {
 
 const ACCOUNT_METRICS = ['reach', 'views', 'profile_views', 'website_clicks', 'accounts_engaged', 'total_interactions', 'likes', 'comments', 'saves', 'shares'];
 
-async function accountTotals(token: string, since: number, until: number): Promise<Record<string, number>> {
+async function accountTotals(api: IgApi, token: string, since: number, until: number): Promise<Record<string, number>> {
   const totals: Record<string, number> = {};
   const read = async (metrics: string) => {
     const body: { data?: Array<Record<string, unknown>> } = await igFetch(
-      `${GRAPH}/me/insights?metric=${metrics}&period=day&metric_type=total_value&since=${since}&until=${until}&access_token=${encodeURIComponent(token)}`,
+      `${api.base}/${api.node}/insights?metric=${metrics}&period=day&metric_type=total_value&since=${since}&until=${until}&access_token=${encodeURIComponent(token)}`,
     );
     for (const item of body.data || []) totals[String(item.name)] = metricValue(item);
   };
@@ -222,8 +224,10 @@ async function accountTotals(token: string, since: number, until: number): Promi
 
 async function buildInsights(admin: ReturnType<typeof adminClient>, workspaceId: string) {
   const token = await getFreshToken(admin, workspaceId);
+  const { data: row } = await admin.from('instagram_accounts').select('ig_user_id, api_host').eq('workspace_id', workspaceId).maybeSingle();
+  const api = igApi(row?.api_host, row?.ig_user_id || '');
   const warnings: string[] = [];
-  const profile = await fetchProfile(token);
+  const profile = await fetchProfile(token, api);
   await admin.from('instagram_accounts').update({
     username: profile.username,
     name: profile.name || null,
@@ -233,14 +237,14 @@ async function buildInsights(admin: ReturnType<typeof adminClient>, workspaceId:
     updated_at: new Date().toISOString(),
   }).eq('workspace_id', workspaceId);
 
-  const media = await loadMedia(token, warnings);
-  const heat = await audienceHeatmap(token, media, warnings);
+  const media = await loadMedia(api, token, warnings);
+  const heat = await audienceHeatmap(api, token, media, warnings);
   const grid = normalize(heat.grid);
   const now = Math.floor(Date.now() / 1000);
   const day = 24 * 3600;
   const [current, previous] = await Promise.all([
-    accountTotals(token, now - 30 * day, now),
-    accountTotals(token, now - 60 * day, now - 30 * day),
+    accountTotals(api, token, now - 30 * day, now),
+    accountTotals(api, token, now - 60 * day, now - 30 * day),
   ]);
   if (!Object.keys(current).length) warnings.push('O Instagram não devolveu as métricas da conta para os últimos 30 dias.');
 
@@ -278,7 +282,8 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || '');
     const config = appConfig();
-    if (action === 'status') return json({ configured: config.configured }, 200, cors);
+    const unified = unifiedConfig();
+    if (action === 'status') return json({ configured: config.configured || unified.configured, mode: unified.configured ? 'unified' : 'instagram' }, 200, cors);
 
     const workspaceId = String(body.workspaceId || '');
     if (!/^[0-9a-f-]{36}$/i.test(workspaceId)) throw new IgError('Empresa inválida.');
@@ -288,13 +293,24 @@ Deno.serve(async (req) => {
 
     if (action === 'start') {
       if (!canManage) throw new IgError('Somente administradores e programadores conectam o Instagram.', 403);
-      if (!config.configured) throw new IgError('O app do Instagram ainda não foi configurado no servidor (INSTAGRAM_APP_ID e INSTAGRAM_APP_SECRET).', 503);
+      if (!config.configured && !unified.configured) throw new IgError('O app da Meta ainda não foi configurado no servidor.', 503);
       const returnUrl = String(body.returnUrl || '');
       if (!isAllowedReturnUrl(returnUrl)) throw new IgError('Endereço de retorno não permitido.');
       const state = Array.from(crypto.getRandomValues(new Uint8Array(24)), (byte) => byte.toString(16).padStart(2, '0')).join('');
       await admin.from('instagram_oauth_states').delete().lt('created_at', new Date(Date.now() - 60 * 60 * 1000).toISOString());
       const { error } = await admin.from('instagram_oauth_states').insert({ state, workspace_id: workspaceId, user_id: user.id, return_url: returnUrl });
       if (error) throw error;
+      if (unified.configured) {
+        // Login unificado: Login do Facebook para Empresas com a configuração que inclui a conta do Instagram.
+        const url = new URL(`https://www.facebook.com/${(Deno.env.get('FACEBOOK_GRAPH_VERSION') || 'v24.0')}/dialog/oauth`);
+        url.searchParams.set('client_id', unified.appId);
+        url.searchParams.set('redirect_uri', unified.redirectUri);
+        url.searchParams.set('config_id', unified.configId);
+        url.searchParams.set('response_type', 'code');
+        url.searchParams.set('override_default_response_type', 'true');
+        url.searchParams.set('state', state);
+        return json({ url: url.toString() }, 200, cors);
+      }
       const url = new URL('https://www.instagram.com/oauth/authorize');
       url.searchParams.set('client_id', config.appId);
       url.searchParams.set('redirect_uri', config.redirectUri);

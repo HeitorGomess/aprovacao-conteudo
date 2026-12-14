@@ -95,7 +95,7 @@ export default function WorkspaceConnections({ workspaceName, instagram, faceboo
           </header>
 
           {!demo && configured === false && (
-            <p className="qr-warn">O app do Instagram ainda não foi configurado no servidor. O administrador do sistema precisa cadastrar o INSTAGRAM_APP_ID e o INSTAGRAM_APP_SECRET no Supabase.</p>
+            <p className="qr-warn">O app da Meta ainda não foi configurado no servidor. O administrador do sistema precisa concluir a configuração do app da Meta no Supabase.</p>
           )}
           {error && <p className="qr-warn">{error}</p>}
 

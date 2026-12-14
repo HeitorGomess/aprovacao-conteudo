@@ -49,6 +49,37 @@ export function appConfig() {
   };
 }
 
+/**
+ * Login unificado (apps da Meta criados a partir do fim de 2026): o Instagram é conectado pelo
+ * Login do Facebook para Empresas com uma configuração (config_id), e os dados vêm de graph.facebook.com.
+ *   FACEBOOK_APP_ID, FACEBOOK_APP_SECRET  ID e chave secreta do app (Configurações do app → Básico)
+ *   INSTAGRAM_LOGIN_CONFIG_ID             ID da configuração de login com a conta do Instagram
+ */
+export const FB_GRAPH_BASE = `https://graph.facebook.com/${Deno.env.get('FACEBOOK_GRAPH_VERSION') || 'v24.0'}`;
+
+export function unifiedConfig() {
+  const appId = Deno.env.get('FACEBOOK_APP_ID') || '';
+  const appSecret = Deno.env.get('FACEBOOK_APP_SECRET') || '';
+  const configId = Deno.env.get('INSTAGRAM_LOGIN_CONFIG_ID') || '';
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+  return {
+    appId,
+    appSecret,
+    configId,
+    configured: Boolean(appId && appSecret && configId),
+    redirectUri: `${supabaseUrl}/functions/v1/instagram-callback`,
+  };
+}
+
+/** Where to read an account: graph.instagram.com/me (login do Instagram) or graph.facebook.com/<ig id> (login unificado). */
+export type IgApi = { base: string; node: string; unified: boolean };
+
+export function igApi(apiHost: string | null | undefined, igUserId: string): IgApi {
+  return apiHost === 'facebook'
+    ? { base: FB_GRAPH_BASE, node: igUserId, unified: true }
+    : { base: GRAPH, node: 'me', unified: false };
+}
+
 function secretKey(): string {
   try {
     const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
@@ -96,7 +127,13 @@ export type IgProfile = {
 
 export const PROFILE_FIELDS = 'user_id,username,name,account_type,profile_picture_url,followers_count,follows_count,media_count';
 
-export async function fetchProfile(token: string): Promise<IgProfile> {
+export const UNIFIED_PROFILE_FIELDS = 'id,username,name,profile_picture_url,followers_count,media_count';
+
+export async function fetchProfile(token: string, api?: IgApi): Promise<IgProfile> {
+  if (api?.unified) {
+    const profile = await igFetch<IgProfile>(`${api.base}/${api.node}?fields=${UNIFIED_PROFILE_FIELDS}&access_token=${encodeURIComponent(token)}`);
+    return { ...profile, user_id: profile.id, account_type: profile.account_type || 'BUSINESS' };
+  }
   return igFetch<IgProfile>(`${GRAPH}/me?fields=${PROFILE_FIELDS}&access_token=${encodeURIComponent(token)}`);
 }
 
@@ -107,13 +144,15 @@ export async function fetchProfile(token: string): Promise<IgProfile> {
 export async function getFreshToken(admin: SupabaseClient, workspaceId: string): Promise<string> {
   const { data: tokenRow } = await admin.from('instagram_tokens').select('access_token, refreshed_at').eq('workspace_id', workspaceId).maybeSingle();
   if (!tokenRow) throw new IgError('Instagram não conectado nesta empresa.', 404);
-  const { data: account } = await admin.from('instagram_accounts').select('token_expires_at').eq('workspace_id', workspaceId).maybeSingle();
+  const { data: account } = await admin.from('instagram_accounts').select('token_expires_at, api_host').eq('workspace_id', workspaceId).maybeSingle();
   const expiresAt = account?.token_expires_at ? new Date(account.token_expires_at).getTime() : 0;
   const refreshedAt = new Date(tokenRow.refreshed_at).getTime();
   const day = 24 * 60 * 60 * 1000;
   if (expiresAt && expiresAt < Date.now()) {
     throw new IgError('A conexão com o Instagram expirou. Conecte de novo em Conexões.', 401);
   }
+  // Login unificado: o token é do usuário do sistema (não vence) ou de 60 dias; não há renovação pelo graph.instagram.com.
+  if (account?.api_host === 'facebook') return tokenRow.access_token;
   if (expiresAt && expiresAt - Date.now() < 10 * day && Date.now() - refreshedAt > day) {
     const refreshed = await igFetch<{ access_token: string; expires_in: number }>(
       `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(tokenRow.access_token)}`,

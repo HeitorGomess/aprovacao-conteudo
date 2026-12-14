@@ -77,3 +77,6 @@ create unique index if not exists instagram_accounts_ig_user_id_key on public.in
 -- ID da pessoa no app (app-scoped), usado pela Meta nos pedidos de exclusão de dados.
 alter table public.instagram_accounts add column if not exists ig_app_user_id text;
 create index if not exists instagram_accounts_ig_app_user_id_idx on public.instagram_accounts (ig_app_user_id);
+
+-- Por qual API a conta foi conectada: 'instagram' (login do Instagram, apps antigos) ou 'facebook' (login unificado da Meta, apps novos).
+alter table public.instagram_accounts add column if not exists api_host text not null default 'instagram';

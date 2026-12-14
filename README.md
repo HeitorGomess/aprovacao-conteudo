@@ -64,19 +64,25 @@ O **Queue Repost** (botão ao lado de **+ Nova empresa**) sugere reposts dos mel
 - Uma mesma conta do Instagram só pode estar conectada a **uma** empresa (índice único em `instagram_accounts.ig_user_id`; o retorno do login recusa a conta se ela já estiver em outra empresa).
 - As conexões ficam em **Perfil → Gerenciar empresa → Conexões** (`?connections=1`), ao lado de "Equipe e configuração". Lá estão o Instagram, as próximas redes (Facebook, TikTok, LinkedIn) e os CRMs, cada um com o ícone oficial da marca. No código, todas as ferramentas usam o hook `useWorkspaceInstagram` (`src/features/connections/`), chamado uma vez no `App`.
 
-A conexão usa a **API do Instagram com login do Instagram** (Business Login), da Meta. Funciona com contas profissionais (Empresa ou Criador de conteúdo) e não exige página do Facebook.
+A conexão usa a **API do Instagram** da Meta e funciona com contas profissionais (Empresa ou Criador de conteúdo).
 
 **No servidor (já criado no projeto Supabase):**
 
 - [`SUPABASE_INSTAGRAM.sql`](./SUPABASE_INSTAGRAM.sql): `instagram_accounts` (dados públicos da conta, leitura pelos membros da empresa), `instagram_tokens`, `instagram_oauth_states` e `instagram_cache` (só as Edge Functions acessam).
 - Edge Functions em [`supabase/functions`](./supabase/functions): `instagram` (iniciar conexão, desconectar e ler posts, insights e melhores horários) e `instagram-callback` (retorno do login do Instagram). O token fica só no servidor e é renovado automaticamente antes de vencer (60 dias).
 
-**Para ativar a conexão:**
+**Para ativar a conexão (apps novos da Meta, "login unificado"):**
 
-1. Em [developers.facebook.com](https://developers.facebook.com/apps), crie um app do tipo **Empresa** e adicione o produto **Instagram** → **Configuração da API com login do Instagram**.
-2. Em **Configurar login empresarial do Instagram**, cadastre a URL de redirecionamento: `https://rinsachmljzzzvcgqowi.supabase.co/functions/v1/instagram-callback`.
-3. Copie o **ID do app do Instagram** e a **Chave secreta do app do Instagram** e cadastre em [Supabase → Edge Functions → Secrets](https://supabase.com/dashboard/project/rinsachmljzzzvcgqowi/functions/secrets) como `INSTAGRAM_APP_ID` e `INSTAGRAM_APP_SECRET`. Nunca coloque a chave secreta no código.
-4. Enquanto o app estiver em modo de desenvolvimento, só contas adicionadas como **testadoras do Instagram** (em **Funções do app**) conseguem conectar; cada conta precisa aceitar o convite no Instagram. Para clientes, envie o app para a **Análise do app** pedindo acesso avançado a `instagram_business_basic`, `instagram_business_manage_insights` e `instagram_business_content_publish`, e conclua a verificação da empresa.
+Desde o fim de 2026, apps novos da Meta não têm mais a "Configuração da API com login do Instagram" (nem ID/chave do Instagram separados). O Instagram é conectado pelo **Login do Facebook para Empresas** com uma configuração, e os dados vêm de `graph.facebook.com`. O código usa esse modo automaticamente quando os três segredos abaixo existem.
+
+1. No app da Meta (tipo **Empresa**, ligado a um portfólio empresarial), em **Casos de uso → API do Instagram → Personalizar**, cadastre a URL de redirecionamento `https://rinsachmljzzzvcgqowi.supabase.co/functions/v1/instagram-callback` e crie uma **configuração** (Login do Facebook para Empresas) com o ativo **Conta do Instagram** e as permissões `instagram_basic`, `instagram_manage_comments` e `instagram_content_publish`.
+2. Em [Supabase → Edge Functions → Secrets](https://supabase.com/dashboard/project/rinsachmljzzzvcgqowi/functions/secrets), cadastre `FACEBOOK_APP_ID` e `FACEBOOK_APP_SECRET` (Configurações do app → Básico) e `INSTAGRAM_LOGIN_CONFIG_ID` (ID da configuração). Nunca coloque a chave secreta no código.
+3. Em **Configurações do app → Básico**, preencha as URLs de Política de Privacidade, Termos e Exclusão de dados (seção abaixo).
+4. Em modo de desenvolvimento, só pessoas com função no app conseguem conectar. Para clientes, envie o app para a **Análise do app** e conclua a verificação da empresa.
+
+Se a conexão falhar, os logs da função `instagram-callback` mostram a linha `instagram-callback unified discovery` com o que a Meta devolveu.
+
+**Apps antigos (login do Instagram):** sem os segredos acima, o código usa a Configuração da API com login do Instagram, com `INSTAGRAM_APP_ID` e `INSTAGRAM_APP_SECRET` e os escopos `instagram_business_basic`, `instagram_business_manage_insights` e `instagram_business_content_publish`.
 
 Depois disso, em **Queue Repost → Conexões**, administradores e programadores da empresa clicam em **Conectar com o Instagram**. O melhor horário vem dos seguidores online por hora (contas com 100+ seguidores) ou, na falta dele, do engajamento dos próprios posts. A publicação automática dos reposts aprovados é a próxima etapa.
 
