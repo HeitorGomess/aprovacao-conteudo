@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import CreateWorkspaceDialog from './CreateWorkspaceDialog';
 
 interface ProfileMenuProps {
   displayName: string;
   avatarUrl?: string;
   onOpenSettings: () => void;
   onManageCompany?: () => void;
+  /** Shows "Nova empresa" above "Gerenciar empresa". */
+  onCreateWorkspace?: (name: string) => Promise<void>;
   onSignOut: () => void;
 }
 
@@ -13,9 +16,11 @@ export default function ProfileMenu({
   avatarUrl,
   onOpenSettings,
   onManageCompany,
+  onCreateWorkspace,
   onSignOut,
 }: ProfileMenuProps) {
   const [open, setOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -66,12 +71,16 @@ export default function ProfileMenu({
             <span>Conta Space Social</span>
           </div>
           <button role="menuitem" onClick={() => run(onOpenSettings)} type="button">Configuração</button>
+          {onCreateWorkspace && (
+            <button role="menuitem" onClick={() => run(() => setCreateOpen(true))} type="button">Nova empresa</button>
+          )}
           {onManageCompany && (
             <button role="menuitem" onClick={() => run(onManageCompany)} type="button">Gerenciar empresa</button>
           )}
           <button className="profile-menu-logout" role="menuitem" onClick={() => run(onSignOut)} type="button">Sair</button>
         </div>
       )}
+      {createOpen && onCreateWorkspace && <CreateWorkspaceDialog onCreate={onCreateWorkspace} onClose={() => setCreateOpen(false)} />}
     </div>
   );
 }

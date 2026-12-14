@@ -48,7 +48,8 @@ interface WorkspaceTeamDashboardProps {
   onOpenSection?: (section: 'team' | 'connections') => void;
   instagram?: WorkspaceInstagram;
   facebook?: WorkspaceFacebook;
-  onOpenQueueRepost?: () => void;
+  onOpenScheduler?: () => void;
+  onOpenPlanning?: () => void;
 }
 
 const demoMembers: WorkspaceMember[] = [
@@ -112,7 +113,8 @@ export default function WorkspaceTeamDashboard({
   onOpenSection,
   instagram,
   facebook,
-  onOpenQueueRepost,
+  onOpenScheduler,
+  onOpenPlanning,
 }: WorkspaceTeamDashboardProps) {
   const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId);
   const workspaceIsPersonal = Boolean(activeWorkspace?.isPersonal);
@@ -340,8 +342,8 @@ export default function WorkspaceTeamDashboard({
             activeWorkspaceId={activeWorkspaceId}
             canManage={false}
             onChange={onChangeWorkspace}
-            onCreateWorkspace={onCreateWorkspace}
-            onOpenQueueRepost={onOpenQueueRepost}
+            onOpenPlanning={onOpenPlanning}
+            onOpenScheduler={onOpenScheduler}
           />
         </div>
         <div className="user-menu">
@@ -351,6 +353,7 @@ export default function WorkspaceTeamDashboard({
             avatarUrl={avatarUrl}
             onOpenSettings={onOpenSettings}
             onManageCompany={onManageCompany}
+            onCreateWorkspace={onCreateWorkspace}
             onSignOut={onSignOut}
           />
         </div>
@@ -389,7 +392,7 @@ export default function WorkspaceTeamDashboard({
       )}
 
       {section === 'connections' && instagram ? (
-        <WorkspaceConnections workspaceName={workspaceName} instagram={instagram} facebook={facebook} canManage={canManage} embedded onOpenQueueRepost={onOpenQueueRepost} />
+        <WorkspaceConnections workspaceName={workspaceName} instagram={instagram} facebook={facebook} canManage={canManage} embedded onOpenScheduler={onOpenScheduler} />
       ) : (
         <>
 

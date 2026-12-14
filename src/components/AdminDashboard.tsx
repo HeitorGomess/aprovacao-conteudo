@@ -14,7 +14,7 @@ interface AdminDashboardProps {
   demoMode: boolean;
   onBack: () => void;
   onExitDemo: () => void;
-  onOpenQueueRepost?: () => void;
+  onOpenScheduler?: () => void;
 }
 
 const demoAccounts: PanelAccount[] = [
@@ -49,7 +49,7 @@ function getErrorMessage(reason: unknown): string {
   return 'Ocorreu um erro inesperado.';
 }
 
-export default function AdminDashboard({ demoMode, onBack, onExitDemo, onOpenQueueRepost }: AdminDashboardProps) {
+export default function AdminDashboard({ demoMode, onBack, onExitDemo, onOpenScheduler }: AdminDashboardProps) {
   const [accounts, setAccounts] = useState<PanelAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingUserId, setSavingUserId] = useState('');
@@ -119,7 +119,7 @@ export default function AdminDashboard({ demoMode, onBack, onExitDemo, onOpenQue
       <header className="topbar">
         <BrandLockup onHome={onBack} />
         <div className="user-menu">
-          {onOpenQueueRepost && <button className="button queue-repost-button" onClick={onOpenQueueRepost} type="button">Queue Repost</button>}
+          {onOpenScheduler && <button className="button tool-button" onClick={onOpenScheduler} type="button">Agendar posts</button>}
           <ThemeToggle />
           <button className="button" onClick={onBack} type="button">Voltar ao painel</button>
         </div>

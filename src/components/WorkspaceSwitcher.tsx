@@ -21,136 +21,55 @@ interface WorkspaceSwitcherProps {
   workspaces: WorkspaceSummary[];
   activeWorkspaceId: string;
   canManage: boolean;
-  canCreateWorkspace?: boolean;
   onChange: (workspaceId: string) => void;
-  onCreateWorkspace: (name: string) => Promise<void>;
   onManageTeam?: () => void;
-  /** Opens the Queue Repost page; the button sits right after "+ Nova empresa". */
-  onOpenQueueRepost?: () => void;
-  queueRepostActive?: boolean;
+  /** The two tools of the header: the planning calendar and Agendar posts. The active one is green. */
+  onOpenPlanning?: () => void;
+  onOpenScheduler?: () => void;
+  activeTool?: 'planning' | 'scheduler' | null;
 }
 
 export default function WorkspaceSwitcher({
   workspaces,
   activeWorkspaceId,
   canManage,
-  canCreateWorkspace = true,
   onChange,
-  onCreateWorkspace,
   onManageTeam,
-  onOpenQueueRepost,
-  queueRepostActive = false,
+  onOpenPlanning,
+  onOpenScheduler,
+  activeTool = null,
 }: WorkspaceSwitcherProps) {
-  const [createOpen, setCreateOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setPending(true);
-    setError('');
-    try {
-      await onCreateWorkspace(name.trim());
-      setName('');
-      setCreateOpen(false);
-    } catch (reason) {
-      setError(getErrorMessage(reason));
-    } finally {
-      setPending(false);
-    }
-  }
-
   return (
-    <>
-      <div className="workspace-controls">
-        <DropdownSelect
-          ariaLabel="Trocar empresa"
-          className="workspace-header-dropdown"
-          value={activeWorkspaceId}
-          onChange={onChange}
-          options={workspaces.filter((workspace) => !workspace.archivedAt).map((workspace) => {
-            const displayName = getWorkspaceDisplayName(workspace);
-            return {
-              value: workspace.id,
-              label: displayName,
-              avatarUrl: workspace.avatarUrl,
-              avatarFallback: getWorkspaceInitials(displayName),
-            };
-          })}
-        />
-        {canManage && onManageTeam && (
-          <button className="button" onClick={onManageTeam} type="button">Gerenciar empresa</button>
-        )}
-        {canCreateWorkspace && (
-          <button className="button button-primary workspace-create-button" onClick={() => {
-            setError('');
-            setCreateOpen(true);
-          }} type="button">
-            + Nova empresa
-          </button>
-        )}
-        {onOpenQueueRepost && (
-          <button
-            aria-pressed={queueRepostActive}
-            className="button queue-repost-button"
-            onClick={onOpenQueueRepost}
-            type="button"
-          >
-            Queue Repost
-          </button>
-        )}
-      </div>
-
-      {createOpen && canCreateWorkspace && (
-        <div className="modal-backdrop workspace-modal-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !pending) setCreateOpen(false);
-        }}>
-          <section className="workspace-modal" role="dialog" aria-modal="true" aria-labelledby="workspace-create-title">
-            <header className="modal-header">
-              <div>
-                <p className="eyebrow">NOVO ESPAÇO DE TRABALHO</p>
-                <h2 id="workspace-create-title">Criar empresa</h2>
-              </div>
-              <button
-                className="icon-button"
-                type="button"
-                aria-label="Fechar"
-                disabled={pending}
-                onClick={() => setCreateOpen(false)}
-              >
-                ×
-              </button>
-            </header>
-            <form className="workspace-create-form" onSubmit={(event) => void submit(event)}>
-              <p className="muted">A empresa terá conteúdos e equipe separados. Você será o administrador e poderá adicionar usuários cadastrados.</p>
-              <label>
-                Nome da empresa
-                <input
-                  autoFocus
-                  required
-                  minLength={2}
-                  maxLength={80}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Ex.: Minha Empresa"
-                />
-              </label>
-              {error && <p className="form-error" role="alert">{error}</p>}
-              <footer className="modal-footer">
-                <button className="button" disabled={pending} onClick={() => setCreateOpen(false)} type="button">
-                  Cancelar
-                </button>
-                <button className="button button-primary" disabled={pending || name.trim().length < 2} type="submit">
-                  {pending ? 'Criando…' : 'Criar empresa'}
-                </button>
-              </footer>
-            </form>
-          </section>
-        </div>
+    <div className="workspace-controls">
+      <DropdownSelect
+        ariaLabel="Trocar empresa"
+        className="workspace-header-dropdown"
+        value={activeWorkspaceId}
+        onChange={onChange}
+        options={workspaces.filter((workspace) => !workspace.archivedAt).map((workspace) => {
+          const displayName = getWorkspaceDisplayName(workspace);
+          return {
+            value: workspace.id,
+            label: displayName,
+            avatarUrl: workspace.avatarUrl,
+            avatarFallback: getWorkspaceInitials(displayName),
+          };
+        })}
+      />
+      {canManage && onManageTeam && (
+        <button className="button" onClick={onManageTeam} type="button">Gerenciar empresa</button>
       )}
-
-    </>
+      {onOpenPlanning && (
+        <button aria-pressed={activeTool === 'planning'} className="button tool-button" onClick={onOpenPlanning} type="button">
+          Planejamento
+        </button>
+      )}
+      {onOpenScheduler && (
+        <button aria-pressed={activeTool === 'scheduler'} className="button tool-button" onClick={onOpenScheduler} type="button">
+          Agendar posts
+        </button>
+      )}
+    </div>
   );
 }
 
