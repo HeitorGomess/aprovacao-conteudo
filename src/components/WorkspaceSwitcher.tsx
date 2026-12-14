@@ -65,7 +65,8 @@ export default function WorkspaceSwitcher({
         </button>
       )}
       {onOpenScheduler && (
-        <button aria-pressed={activeTool === 'scheduler'} className="button tool-button" onClick={onOpenScheduler} type="button">
+        <button aria-pressed={activeTool === 'scheduler'} className="button tool-button tool-button-beta" onClick={onOpenScheduler} type="button">
+          <span className="beta-tag" aria-label="(beta)">beta</span>
           Agendar posts
         </button>
       )}
