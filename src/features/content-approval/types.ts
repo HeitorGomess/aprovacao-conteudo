@@ -69,10 +69,13 @@ export interface Content {
   reviewComments?: ReviewComment[];
   /** "HH:mm" chosen in Agendar posts; the day is the content's own date. */
   scheduledTime?: string;
+  /** Set when the content was published to Instagram from Agendar posts. */
+  publishedAt?: string;
+  instagramPermalink?: string;
   updatedAt: string;
 }
 
-export type ContentFormData = Omit<Content, 'id' | 'history' | 'updatedAt' | 'scheduledTime'>;
+export type ContentFormData = Omit<Content, 'id' | 'history' | 'updatedAt' | 'scheduledTime' | 'publishedAt' | 'instagramPermalink'>;
 
 export const MAX_CONTENT_IMAGES = 20;
 

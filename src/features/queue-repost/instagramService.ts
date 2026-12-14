@@ -109,3 +109,10 @@ export async function disconnectInstagram(workspaceId: string): Promise<void> {
 export async function getInstagramInsights(workspaceId: string, force = false): Promise<InstagramInsights> {
   return call<InstagramInsights>({ action: 'insights', workspaceId, force });
 }
+
+export interface PublishResult { mediaId: string; permalink: string; publishedAt: string }
+
+/** Publishes JPEG images already in the bucket (see prepareInstagramImages): 1 = photo, 2–10 = carousel. */
+export async function publishToInstagram(workspaceId: string, imagePaths: string[], caption: string): Promise<PublishResult> {
+  return call<PublishResult>({ action: 'publish', workspaceId, imagePaths, caption });
+}

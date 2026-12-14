@@ -174,6 +174,71 @@ function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([bytes], { type });
 }
 
+const INSTAGRAM_MIN_RATIO = 4 / 5;
+const INSTAGRAM_MAX_RATIO = 1.91;
+const INSTAGRAM_MAX_WIDTH = 1440;
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Não foi possível abrir uma das imagens do conteúdo.'));
+    image.src = url;
+  });
+}
+
+/** Draws the image as a JPEG inside the proportions Instagram accepts (4:5 to 1.91:1), cropping the center when needed. */
+async function toInstagramJpeg(url: string): Promise<Blob> {
+  const image = await loadImage(url);
+  let sourceWidth = image.naturalWidth;
+  let sourceHeight = image.naturalHeight;
+  if (!sourceWidth || !sourceHeight) throw new Error('Uma das imagens do conteúdo está vazia.');
+  const ratio = sourceWidth / sourceHeight;
+  if (ratio < INSTAGRAM_MIN_RATIO) sourceHeight = Math.round(sourceWidth / INSTAGRAM_MIN_RATIO);
+  if (ratio > INSTAGRAM_MAX_RATIO) sourceWidth = Math.round(sourceHeight * INSTAGRAM_MAX_RATIO);
+  const scale = Math.min(1, INSTAGRAM_MAX_WIDTH / sourceWidth);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(sourceWidth * scale);
+  canvas.height = Math.round(sourceHeight * scale);
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('O navegador não conseguiu preparar a imagem.');
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const offsetX = (image.naturalWidth - sourceWidth) / 2;
+  const offsetY = (image.naturalHeight - sourceHeight) / 2;
+  context.drawImage(image, offsetX, offsetY, sourceWidth, sourceHeight, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('O navegador não conseguiu preparar a imagem.'))), 'image/jpeg', 0.92);
+  });
+}
+
+/**
+ * Prepares a content's images for Instagram: JPEG copies (the only format it accepts) in the bucket,
+ * which the server signs for Instagram to download and deletes after publishing.
+ */
+export async function prepareInstagramImages(workspaceId: string, content: Content): Promise<string[]> {
+  const sources = getContentImages(content).slice(0, 10);
+  if (!sources.length) throw new Error('Adicione uma imagem ao conteúdo antes de publicar.');
+  const urls = await resolveImageUrls(sources);
+  const paths: string[] = [];
+  try {
+    for (const [index, source] of sources.entries()) {
+      const url = urls[index] || (/^https?:\/\//.test(source) ? source : '');
+      if (!url) throw new Error('Não foi possível abrir uma das imagens do conteúdo.');
+      const blob = await toInstagramJpeg(url);
+      const path = `${workspaceId}/${crypto.randomUUID()}.jpg`;
+      const { error } = await supabase.storage.from(POST_IMAGES_BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+      if (error) throw new Error(`Não foi possível enviar as imagens: ${error.message}`);
+      paths.push(path);
+    }
+  } catch (reason) {
+    if (paths.length) await supabase.storage.from(POST_IMAGES_BUCKET).remove(paths).catch(() => undefined);
+    throw reason;
+  }
+  return paths;
+}
+
 /** Bucket not created yet, or its policies not installed: keep saving images inline, as before. */
 function isStorageUnavailableError(reason: unknown): boolean {
   const message = reason instanceof Error ? reason.message : String((reason as { message?: string })?.message ?? '');
